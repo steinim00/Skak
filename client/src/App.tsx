@@ -14,7 +14,6 @@ export default function App() {
   const [perf, setPerf] = useState<Perf>("bullet");
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
-  const [stockfishAvailable, setStockfishAvailable] = useState<boolean | null>(null);
 
   const [games, setGames] = useState<GameSummary[]>([]);
   const [total, setTotal] = useState(0);
@@ -24,10 +23,6 @@ export default function App() {
   const [blunders, setBlunders] = useState<BlunderStatsT | null>(null);
   const [selectedGame, setSelectedGame] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api.status().then((s) => setStockfishAvailable(s.stockfishAvailable)).catch(() => setStockfishAvailable(null));
-  }, []);
 
   useEffect(() => {
     localStorage.setItem("skak.username", username);
@@ -86,7 +81,6 @@ export default function App() {
         onSync={handleSync}
         syncing={syncing}
         syncMessage={syncMessage}
-        stockfishAvailable={stockfishAvailable}
       />
 
       {error && <div className="error-banner">{error}</div>}

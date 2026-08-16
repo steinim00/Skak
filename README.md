@@ -5,62 +5,55 @@ opening win rates, clock/time-usage patterns, and blunder/mistake rates —
 using Lichess's own computer analysis where available and falling back to a
 local Stockfish engine otherwise.
 
-## Architecture
+**Runs entirely in the browser** — static React app, no backend, deployable
+straight to GitHub Pages. Your Lichess username is fetched with a direct
+browser request to `lichess.org`, and everything (games, moves, analysis) is
+stored locally in your browser's IndexedDB. Nothing is sent to any server
+this project controls, because there isn't one.
 
-- **`server/`** — FastAPI + SQLite backend.
-  - Fetches games from the [Lichess games export API](https://lichess.org/api#tag/Games/operation/apiGamesUser)
-    as NDJSON (`GET /api/games/user/{username}`), which already includes
-    clocks, opening data, and — for games you've had analyzed on Lichess —
-    per-move evals and blunder/mistake/inaccuracy judgments, for free.
-  - For games without existing Lichess analysis, `POST /api/games/{id}/analyze`
-    runs a local Stockfish engine (via `python-chess`) on demand and caches
-    the result, since analyzing every move of every bullet game up front
-    would be far too slow.
-- **`client/`** — React + Vite + Recharts dashboard.
+## Live site
 
-## Setup
+Deployed via GitHub Actions (`.github/workflows/deploy-pages.yml`) to
+**https://steinim00.github.io/Skak/** whenever `client/` changes on `main`.
+One-time setup in the repo: **Settings → Pages → Build and deployment →
+Source: GitHub Actions**.
 
-### 1. Backend
+## How it works
 
-```bash
-cd server
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-cp .env.example .env   # optionally fill in LICHESS_USERNAME / LICHESS_TOKEN
+- **Lichess data** — `client/src/lib/lichess.ts` calls the
+  [games export API](https://lichess.org/api#tag/Games/operation/apiGamesUser)
+  (`GET /api/games/user/{username}`) directly from the browser as streamed
+  NDJSON, which already includes clocks, opening data, and — for games
+  you've had analyzed on Lichess — per-move evals and blunder/mistake/
+  inaccuracy judgments, for free.
+- **Storage** — `client/src/lib/db.ts` wraps IndexedDB (games + per-move
+  evals + sync state), replacing what would otherwise be a server database.
+- **Stats** — `client/src/lib/stats.ts` computes rating trend, opening
+  win rates, time usage, and blunder aggregates from what's in IndexedDB.
+- **Analysis fallback** — for games Lichess hasn't analyzed, clicking
+  "Analyze this game" runs a real Stockfish engine *in your browser* via
+  WebAssembly (`client/src/lib/engine.ts` + `analysis.ts`, using the
+  single-threaded build in `client/public/engine/` so it needs no special
+  cross-origin-isolation headers — which GitHub Pages can't set anyway).
 
-# Stockfish is used for on-demand analysis of games Lichess hasn't analyzed.
-# Debian/Ubuntu:
-sudo apt-get install -y stockfish
-# macOS:
-brew install stockfish
-
-.venv/bin/uvicorn app.main:app --reload --port 8000
-```
-
-If `stockfish` isn't on your `PATH` after installing (e.g. Debian puts it in
-`/usr/games`), set `STOCKFISH_PATH` in `server/.env`.
-
-### 2. Frontend
+## Local development
 
 ```bash
 cd client
 npm install
-cp .env.example .env.local   # points the UI at the backend
 npm run dev
 ```
 
-Open http://localhost:5173, enter your Lichess username, and click **Sync new
-games**.
+Open http://localhost:5173, enter your Lichess username, and click **Sync
+new games**.
 
-## A note on the Lichess token
+## Deploying your own copy
 
-A token isn't required to read public games — the sync will work with just a
-username. Add a token (`LICHESS_TOKEN` in `server/.env`) only if you want a
-higher rate limit or need to read your own unlisted games. Generate one at
-https://lichess.org/account/oauth/token with the `game:read` scope.
-
-**Never paste an API token into a chat prompt or commit it to git.** Keep it
-in `server/.env`, which is gitignored.
+1. Fork/clone this repo.
+2. In GitHub: **Settings → Pages → Source → GitHub Actions**.
+3. Push to `main` — the workflow builds `client/` and deploys `client/dist`.
+   The Vite `base` path in `vite.config.ts` is set to `/Skak/`; change it to
+   match your repo name if you rename it.
 
 ## How the numbers are computed
 
@@ -78,8 +71,28 @@ in `server/.env`, which is gitignored.
 
 ## Limitations
 
-- Bulk sync does **not** run Stockfish on every game (would be far too slow
-  for hundreds of bullet games) — blunder stats only cover games that have
-  been analyzed, either on Lichess or via the "Analyze this game" button.
-- Stockfish analysis depth defaults to 14 (`STOCKFISH_DEPTH` in `.env`);
-  raise it for more accurate (but slower) evaluations.
+- Bulk sync does **not** run Stockfish on every game (would be far too slow,
+  and blocking the browser tab for hundreds of games) — blunder stats only
+  cover games that have been analyzed, either on Lichess or via the
+  "Analyze this game" button.
+- The bundled engine is Stockfish's single-threaded WASM "lite" build (a
+  smaller neural net, still strong — roughly 2500+ Elo — but a notch below
+  the full engine) at depth 14 by default (`STOCKFISH_DEPTH` in
+  `client/src/api.ts`), traded off against download size (~7MB) and no
+  cross-origin-isolation requirement.
+- Data lives in *your browser's* IndexedDB — clearing site data, using a
+  different browser, or a different device starts you over. There's no
+  server-side account.
+- This was built and tested against synthetic/seeded data — this sandbox's
+  network policy blocks `lichess.org`, so the live Lichess fetch itself
+  couldn't be exercised end-to-end here. The Lichess API is designed for
+  direct browser use by third-party tools and should support CORS for this
+  endpoint, but if you hit a browser CORS error on first real sync, that's
+  the thing to investigate.
+
+## Optional: standalone Python backend
+
+An earlier iteration of this project (`server/`, FastAPI + SQLite +
+native Stockfish) still works standalone if you'd rather self-host with a
+full-strength engine instead of the in-browser WASM build — see
+`server/` for its own setup. The deployed GitHub Pages site does not use it.
