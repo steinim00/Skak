@@ -111,6 +111,51 @@ export function IconSync(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function IconLayers(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base(props)}>
+      <polygon points="12 3 21 8 12 13 3 8 12 3" />
+      <polyline points="3 13 12 18 21 13" />
+    </svg>
+  );
+}
+
+export function IconCheckCircle(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="9" />
+      <polyline points="8 12.5 11 15.5 16.5 9" />
+    </svg>
+  );
+}
+
+export function IconXCircle(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="9" />
+      <line x1="9.5" y1="9.5" x2="14.5" y2="14.5" />
+      <line x1="14.5" y1="9.5" x2="9.5" y2="14.5" />
+    </svg>
+  );
+}
+
+export function IconMinusCircle(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="9" />
+      <line x1="8.5" y1="12" x2="15.5" y2="12" />
+    </svg>
+  );
+}
+
+export function IconCheck(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base(props)}>
+      <polyline points="4 12 9.5 17.5 20 6" />
+    </svg>
+  );
+}
+
 export function IconPawn(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...base(props)} strokeWidth={1.5}>

@@ -48,6 +48,17 @@ export function BlunderStats({ data }: { data: BlunderStatsT }) {
       </div>
 
       <h4 className="section-subtitle">Errors per game (chronological)</h4>
+      <div className="legend-row">
+        <span className="legend-item">
+          <span className="legend-swatch" style={{ background: "var(--status-critical)" }} /> Blunder
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch" style={{ background: "var(--status-serious)" }} /> Mistake
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch" style={{ background: "var(--status-warning)" }} /> Inaccuracy
+        </span>
+      </div>
       <ResponsiveContainer width="100%" height={200}>
         <BarChart data={data.perGame} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="var(--gridline)" vertical={false} />

@@ -1,4 +1,5 @@
 import type { GameSummary } from "../api";
+import { IconCheck } from "./Icons";
 
 export function GameList({ games, onSelect }: { games: GameSummary[]; onSelect: (id: string) => void }) {
   if (games.length === 0) {
@@ -22,7 +23,10 @@ export function GameList({ games, onSelect }: { games: GameSummary[]; onSelect: 
           {games.map((g) => (
             <tr key={g.id} onClick={() => onSelect(g.id)} className="game-row">
               <td className="muted">{new Date(g.created_at).toLocaleDateString()}</td>
-              <td className="muted">{g.color}</td>
+              <td className="muted">
+                <span className={`color-dot color-${g.color}`} />
+                {g.color}
+              </td>
               <td>
                 <span className={`result-pill result-${g.result}`}>{g.result}</span>
               </td>
@@ -35,9 +39,14 @@ export function GameList({ games, onSelect }: { games: GameSummary[]; onSelect: 
                   </span>
                 )}
               </td>
-              <td>{g.opponent}</td>
+              <td>
+                <div className="opponent-cell">
+                  <span className="opponent-avatar">{g.opponent.charAt(0)}</span>
+                  {g.opponent}
+                </div>
+              </td>
               <td className="muted">{g.opening_name || "—"}</td>
-              <td>{g.lichess_analyzed || g.local_analyzed ? "✓" : ""}</td>
+              <td>{(g.lichess_analyzed || g.local_analyzed) && <IconCheck className="analyzed-check" width={15} height={15} />}</td>
             </tr>
           ))}
         </tbody>

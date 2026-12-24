@@ -17,9 +17,21 @@ import { PositionGallery } from "./components/PositionGallery";
 import { GameList } from "./components/GameList";
 import { GameDetail } from "./components/GameDetail";
 import { SyncBar } from "./components/SyncBar";
+import { ErrorBanner } from "./components/ErrorBanner";
 import { StatTile } from "./components/StatTile";
 import { ThemeToggle } from "./components/ThemeToggle";
-import { IconAlertTriangle, IconBook, IconClock, IconList, IconPawn, IconTrendingUp } from "./components/Icons";
+import {
+  IconAlertTriangle,
+  IconBook,
+  IconCheckCircle,
+  IconClock,
+  IconLayers,
+  IconList,
+  IconMinusCircle,
+  IconPawn,
+  IconTrendingUp,
+  IconXCircle,
+} from "./components/Icons";
 
 export default function App() {
   const [username, setUsername] = useState(() => localStorage.getItem("skak.username") || "");
@@ -108,17 +120,22 @@ export default function App() {
         syncMessage={syncMessage}
       />
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && <ErrorBanner message={error} />}
 
-      {!username && <div className="empty-state large">Enter your Lichess username above and hit Sync to get started.</div>}
+      {!username && (
+        <div className="empty-state large">
+          <IconPawn width={28} height={28} className="empty-state-icon" />
+          <div>Enter your Lichess username above and hit Sync to get started.</div>
+        </div>
+      )}
 
       {username && (
         <>
           <div className="stat-row">
-            <StatTile label="Games loaded" value={total} sub={`${perf}`} />
-            <StatTile label="Wins" value={wins} tone="good" />
-            <StatTile label="Losses" value={losses} tone="critical" />
-            <StatTile label="Draws" value={draws} />
+            <StatTile label="Games loaded" value={total} sub={`${perf}`} icon={<IconLayers />} />
+            <StatTile label="Wins" value={wins} tone="good" icon={<IconCheckCircle />} />
+            <StatTile label="Losses" value={losses} tone="critical" icon={<IconXCircle />} />
+            <StatTile label="Draws" value={draws} icon={<IconMinusCircle />} />
           </div>
 
           <section className="card">

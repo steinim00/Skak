@@ -15,7 +15,7 @@ function PositionCard({ highlight, onSelect }: { highlight: PositionHighlight; o
     <button type="button" className="position-card" onClick={() => onSelect(highlight.gameId)}>
       <MiniBoard fen={fen} from={from} to={to} />
       <div className="position-card-label">
-        <span className={swing < 0 ? "swing-bad" : "swing-good"}>{swingLabel}</span>
+        <span className={`swing-pill ${swing < 0 ? "swing-bad" : "swing-good"}`}>{swingLabel}</span>
         <span className="position-card-move">{highlight.san}</span>
       </div>
       <div className="position-card-meta">

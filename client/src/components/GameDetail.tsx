@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, type GameDetail as GameDetailT, type MoveEval } from "../api";
+import { ErrorBanner } from "./ErrorBanner";
 
 const CLASS_COLOR: Record<string, string> = {
   blunder: "var(--status-critical)",
@@ -83,12 +84,12 @@ export function GameDetail({ gameId, onClose }: { gameId: string; onClose: () =>
           &times;
         </button>
         {loading && <div className="empty-state">Loading…</div>}
-        {error && <div className="error-banner">{error}</div>}
+        {error && <ErrorBanner message={error} />}
         {game && (
           <>
             <h3>
-              {game.color === "white" ? "White" : "Black"} vs {game.opponent} &middot;{" "}
-              <span className={`result-${game.result}`}>{game.result}</span>
+              {game.color === "white" ? "White" : "Black"} vs {game.opponent}{" "}
+              <span className={`result-pill result-${game.result}`}>{game.result}</span>
             </h3>
             <div className="game-meta">
               {new Date(game.created_at).toLocaleString()} &middot; {game.opening_name || "Unknown opening"} &middot;{" "}
