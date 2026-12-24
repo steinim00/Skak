@@ -1,14 +1,29 @@
 :root {
   color-scheme: light;
+
+  /* Layered dark-first surface system */
+  --page-bg: #f6f5f2;
   --surface-1: #fcfcfb;
-  --surface-2: #f9f9f7;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f0efea;
   --text-primary: #0b0b0b;
   --text-secondary: #52514e;
-  --text-muted: #898781;
+  --text-muted: #85837c;
   --gridline: #e1e0d9;
   --baseline: #c3c2b7;
   --border: rgba(11, 11, 11, 0.1);
+  --border-strong: rgba(11, 11, 11, 0.16);
+  --shadow-card: 0 1px 2px rgba(20, 16, 8, 0.04);
+  --header-glow: none;
 
+  /* Brand accent — warm gold, distinct from the chart data palette below */
+  --accent: #a9792f;
+  --accent-bright: #c4932f;
+  --accent-ink: #1c1304;
+  --accent-soft: rgba(169, 121, 47, 0.12);
+  --accent-ring: rgba(169, 121, 47, 0.35);
+
+  /* Chart data colors — validated categorical/status palette, do not retheme ad hoc */
   --series-1: #2a78d6; /* blue */
   --series-2: #eb6834; /* orange */
   --series-3: #1baf7a; /* aqua */
@@ -22,25 +37,39 @@
 
   --delta-good-text: #006300;
 
-  --board-light: #f0ece2;
-  --board-dark: #b9b0a0;
-  --board-highlight: #f5d76e;
-  --board-piece-white: #fdfdfc;
-  --board-piece-white-outline: #0b0b0b;
-  --board-piece-black: #0b0b0b;
+  /* Chess board — fixed wood tones, independent of UI theme */
+  --board-light: #ead9b9;
+  --board-dark: #8b6245;
+  --board-highlight: #d4a24a;
+  --board-highlight-ring: rgba(212, 162, 74, 0.55);
+  --board-piece-white: #fbf8f2;
+  --board-piece-white-outline: #2b1d12;
+  --board-piece-black: #241812;
+  --board-piece-black-outline: #fbf8f2;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --surface-1: #1a1a19;
-    --surface-2: #0d0d0d;
-    --text-primary: #ffffff;
+    --page-bg: #08090b;
+    --surface-1: #121316;
+    --surface-raised: #1b1d21;
+    --surface-sunken: #0c0d0f;
+    --text-primary: #f5f4f0;
     --text-secondary: #c3c2b7;
-    --text-muted: #898781;
-    --gridline: #2c2c2a;
-    --baseline: #383835;
-    --border: rgba(255, 255, 255, 0.1);
+    --text-muted: #8b8a84;
+    --gridline: #24262a;
+    --baseline: #35373c;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.55);
+    --header-glow: radial-gradient(60% 100% at 18% 0%, rgba(212, 162, 74, 0.16), transparent 70%);
+
+    --accent: #d4a24a;
+    --accent-bright: #ecc373;
+    --accent-ink: #19130a;
+    --accent-soft: rgba(212, 162, 74, 0.14);
+    --accent-ring: rgba(212, 162, 74, 0.4);
 
     --series-1: #3987e5;
     --series-2: #d95926;
@@ -54,26 +83,30 @@
     --status-neutral: #898781;
 
     --delta-good-text: #0ca30c;
-
-    --board-light: #4a4944;
-    --board-dark: #2c2b28;
-    --board-highlight: #a6821f;
-    --board-piece-white: #fdfdfc;
-    --board-piece-white-outline: #0b0b0b;
-    --board-piece-black: #0b0b0b;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --surface-1: #1a1a19;
-  --surface-2: #0d0d0d;
-  --text-primary: #ffffff;
+  --page-bg: #08090b;
+  --surface-1: #121316;
+  --surface-raised: #1b1d21;
+  --surface-sunken: #0c0d0f;
+  --text-primary: #f5f4f0;
   --text-secondary: #c3c2b7;
-  --text-muted: #898781;
-  --gridline: #2c2c2a;
-  --baseline: #383835;
-  --border: rgba(255, 255, 255, 0.1);
+  --text-muted: #8b8a84;
+  --gridline: #24262a;
+  --baseline: #35373c;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.55);
+  --header-glow: radial-gradient(60% 100% at 18% 0%, rgba(212, 162, 74, 0.16), transparent 70%);
+
+  --accent: #d4a24a;
+  --accent-bright: #ecc373;
+  --accent-ink: #19130a;
+  --accent-soft: rgba(212, 162, 74, 0.14);
+  --accent-ring: rgba(212, 162, 74, 0.4);
 
   --series-1: #3987e5;
   --series-2: #d95926;
@@ -87,13 +120,6 @@
   --status-neutral: #898781;
 
   --delta-good-text: #0ca30c;
-
-  --board-light: #4a4944;
-  --board-dark: #2c2b28;
-  --board-highlight: #a6821f;
-  --board-piece-white: #fdfdfc;
-  --board-piece-white-outline: #0b0b0b;
-  --board-piece-black: #0b0b0b;
 }
 
 * {
@@ -108,7 +134,8 @@ body,
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  background: var(--surface-2);
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--page-bg);
   color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
 }

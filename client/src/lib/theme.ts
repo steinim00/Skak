@@ -4,7 +4,12 @@ const STORAGE_KEY = "skak.theme";
 
 export function getStoredTheme(): ThemeChoice {
   const v = localStorage.getItem(STORAGE_KEY);
-  return v === "light" || v === "dark" ? v : "system";
+  if (v === "light" || v === "dark" || v === "system") return v;
+  // No stored preference yet: the app's designed identity is the dark
+  // theme, so default new visitors there rather than deferring to the
+  // OS preference. "system" remains available from the toggle for anyone
+  // who wants their OS setting followed instead.
+  return "dark";
 }
 
 /** The theme actually in effect right now — resolves "system" against the

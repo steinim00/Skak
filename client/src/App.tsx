@@ -19,6 +19,7 @@ import { GameDetail } from "./components/GameDetail";
 import { SyncBar } from "./components/SyncBar";
 import { StatTile } from "./components/StatTile";
 import { ThemeToggle } from "./components/ThemeToggle";
+import { IconAlertTriangle, IconBook, IconClock, IconList, IconPawn, IconTrendingUp } from "./components/Icons";
 
 export default function App() {
   const [username, setUsername] = useState(() => localStorage.getItem("skak.username") || "");
@@ -82,10 +83,16 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
+        <div className="app-header-glow" aria-hidden="true" />
         <div className="app-header-row">
-          <div>
-            <h1>Skak</h1>
-            <p className="subtitle">Lichess bullet &amp; blitz game analyzer</p>
+          <div className="wordmark">
+            <span className="wordmark-icon">
+              <IconPawn width={20} height={20} />
+            </span>
+            <div>
+              <h1>Skak</h1>
+              <p className="subtitle">Lichess bullet &amp; blitz game analyzer</p>
+            </div>
           </div>
           <ThemeToggle />
         </div>
@@ -115,22 +122,30 @@ export default function App() {
           </div>
 
           <section className="card">
-            <h2>Rating trend</h2>
+            <h2>
+              <IconTrendingUp className="card-icon" /> Rating trend
+            </h2>
             <RatingChart data={rating} />
           </section>
 
           <section className="card">
-            <h2>Openings</h2>
+            <h2>
+              <IconBook className="card-icon" /> Openings
+            </h2>
             <OpeningStats data={openings} />
           </section>
 
           <section className="card">
-            <h2>Time usage</h2>
+            <h2>
+              <IconClock className="card-icon" /> Time usage
+            </h2>
             {timeUsage && <TimeUsageChart data={timeUsage} />}
           </section>
 
           <section className="card">
-            <h2>Blunders &amp; mistakes</h2>
+            <h2>
+              <IconAlertTriangle className="card-icon" /> Blunders &amp; mistakes
+            </h2>
             {blunders && <BlunderStats data={blunders} />}
             {highlights && (
               <>
@@ -151,7 +166,9 @@ export default function App() {
           </section>
 
           <section className="card">
-            <h2>Games</h2>
+            <h2>
+              <IconList className="card-icon" /> Games
+            </h2>
             <GameList games={games} onSelect={setSelectedGame} />
           </section>
         </>

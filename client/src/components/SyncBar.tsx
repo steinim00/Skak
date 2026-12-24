@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Perf } from "../api";
+import { IconSync } from "./Icons";
 
 interface Props {
   username: string;
@@ -27,6 +28,7 @@ export function SyncBar({ username, onUsernameChange, perf, onPerfChange, onSync
           Set
         </button>
         <button className="btn btn-primary" onClick={() => onSync(false)} disabled={syncing || !username}>
+          <IconSync className={syncing ? "icon-spin" : undefined} />
           {syncing ? "Syncing…" : "Sync new games"}
         </button>
         <button className="btn-link" onClick={() => onSync(true)} disabled={syncing || !username}>

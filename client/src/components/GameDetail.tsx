@@ -110,7 +110,7 @@ export function GameDetail({ gameId, onClose }: { gameId: string; onClose: () =>
               <>
                 <h4 className="section-subtitle">Evaluation</h4>
                 <ResponsiveContainer width="100%" height={180}>
-                  <AreaChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: -24 }}>
+                  <AreaChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
                     <defs>
                       <linearGradient id="evalPos" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="var(--series-1)" stopOpacity={0.35} />

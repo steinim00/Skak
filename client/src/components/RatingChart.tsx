@@ -27,7 +27,7 @@ export function RatingChart({ data }: { data: RatingPoint[] }) {
   }
   return (
     <ResponsiveContainer width="100%" height={280}>
-      <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: -16 }}>
+      <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
         <CartesianGrid stroke="var(--gridline)" vertical={false} />
         <XAxis
           dataKey="createdAt"
@@ -40,7 +40,7 @@ export function RatingChart({ data }: { data: RatingPoint[] }) {
           domain={["dataMin - 30", "dataMax + 30"]}
           stroke="var(--baseline)"
           tick={{ fill: "var(--text-muted)", fontSize: 12 }}
-          width={48}
+          width={44}
         />
         <Tooltip content={<CustomTooltip />} />
         <Line
@@ -50,6 +50,7 @@ export function RatingChart({ data }: { data: RatingPoint[] }) {
           strokeWidth={2}
           dot={false}
           activeDot={{ r: 5 }}
+          isAnimationActive={false}
         />
       </LineChart>
     </ResponsiveContainer>

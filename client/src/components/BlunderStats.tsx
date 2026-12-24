@@ -1,5 +1,6 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { BlunderStats as BlunderStatsT } from "../api";
+import { truncateLabel } from "../lib/format";
 import { StatTile } from "./StatTile";
 
 function TrendTooltip({ active, payload }: any) {
@@ -48,14 +49,14 @@ export function BlunderStats({ data }: { data: BlunderStatsT }) {
 
       <h4 className="section-subtitle">Errors per game (chronological)</h4>
       <ResponsiveContainer width="100%" height={200}>
-        <BarChart data={data.perGame} margin={{ top: 8, right: 16, bottom: 0, left: -16 }}>
+        <BarChart data={data.perGame} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="var(--gridline)" vertical={false} />
           <XAxis dataKey="gameId" tick={false} stroke="var(--baseline)" />
-          <YAxis stroke="var(--baseline)" tick={{ fill: "var(--text-muted)", fontSize: 12 }} width={32} />
+          <YAxis stroke="var(--baseline)" tick={{ fill: "var(--text-muted)", fontSize: 12 }} width={28} allowDecimals={false} />
           <Tooltip content={<TrendTooltip />} cursor={{ fill: "var(--gridline)", opacity: 0.4 }} />
-          <Bar dataKey="blunders" stackId="e" fill="var(--status-critical)" />
-          <Bar dataKey="mistakes" stackId="e" fill="var(--status-serious)" />
-          <Bar dataKey="inaccuracies" stackId="e" fill="var(--status-warning)" />
+          <Bar dataKey="blunders" stackId="e" fill="var(--status-critical)" isAnimationActive={false} />
+          <Bar dataKey="mistakes" stackId="e" fill="var(--status-serious)" isAnimationActive={false} />
+          <Bar dataKey="inaccuracies" stackId="e" fill="var(--status-warning)" isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
 
@@ -73,12 +74,14 @@ export function BlunderStats({ data }: { data: BlunderStatsT }) {
               <YAxis
                 type="category"
                 dataKey="opening"
-                width={160}
+                width={172}
+                tickFormatter={(name: string) => truncateLabel(name, 22)}
                 stroke="var(--baseline)"
                 tick={{ fill: "var(--text-secondary)", fontSize: 12 }}
+                interval={0}
               />
               <Tooltip content={<OpeningTooltip />} cursor={{ fill: "var(--gridline)", opacity: 0.4 }} />
-              <Bar dataKey="blunders" fill="var(--series-1)" radius={[0, 4, 4, 0]} />
+              <Bar dataKey="blunders" fill="var(--series-1)" radius={[0, 4, 4, 0]} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </>
