@@ -21,6 +21,8 @@ export type {
   GroupedPositionHighlights,
   ErrorPatterns,
   ErrorBreakdownRow,
+  TimePressureErrorRate,
+  RecurringMistake,
 } from "./lib/stats";
 
 export type GameSummary = Game;
@@ -49,7 +51,7 @@ export const api = {
 
       if (rawAnalysis) {
         const movesSan = gameRecord.moves ? gameRecord.moves.split(" ") : [];
-        const evals = analysisToMoveEvals(gameRecord.id, movesSan, rawAnalysis) as MoveEval[];
+        const evals = analysisToMoveEvals(gameRecord.id, movesSan, rawAnalysis, gameRecord.clocks) as MoveEval[];
         await db.saveMoveEvals(gameRecord.id, evals, "lichess_analyzed");
       }
     }
@@ -60,7 +62,14 @@ export const api = {
 
   games: async (username: string, perf: Perf, limit = 50, offset = 0) => {
     const all = await db.getGamesForUserPerf(username, perf);
-    return { total: all.length, games: all.slice(offset, offset + limit) };
+    const count = (result: Game["result"]) => all.filter((g) => g.result === result).length;
+    return {
+      total: all.length,
+      wins: count("win"),
+      losses: count("loss"),
+      draws: count("draw"),
+      games: all.slice(offset, offset + limit),
+    };
   },
 
   game: async (id: string): Promise<GameDetail> => {

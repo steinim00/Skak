@@ -44,7 +44,7 @@ export function BlunderStats({ data }: { data: BlunderStatsT }) {
         <StatTile label="Blunders" value={data.totals.blunders} tone="critical" />
         <StatTile label="Mistakes" value={data.totals.mistakes} />
         <StatTile label="Inaccuracies" value={data.totals.inaccuracies} />
-        <StatTile label="Error rate" value={`${data.totals.blunderRate}%`} sub="of analyzed moves" />
+        <StatTile label="Blunder rate" value={`${data.totals.blunderRate}%`} sub="of analyzed moves" />
       </div>
 
       <h4 className="section-subtitle">Errors per game (chronological)</h4>

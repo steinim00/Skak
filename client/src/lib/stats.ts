@@ -266,6 +266,8 @@ export function groupedPositionHighlights(
   };
 }
 
+type GameWithEvals = { game: Game; evals: MoveEval[] };
+
 export interface ErrorBreakdownRow {
   key: string;
   label: string;
@@ -273,65 +275,161 @@ export interface ErrorBreakdownRow {
   mistakes: number;
   inaccuracies: number;
   total: number;
+  moves: number;
+  errorRate: number;
 }
 
-const ERROR_CLASSES = ["blunder", "mistake", "inaccuracy"] as const;
+function isError(e: MoveEval): boolean {
+  return e.classification === "blunder" || e.classification === "mistake" || e.classification === "inaccuracy";
+}
 
+/** Counts from the evals directly rather than from position highlights:
+ * those need a centipawn swing, so they omit errors that allow a forced mate. */
 function tallyBy(
-  highlights: PositionHighlight[],
-  keyOf: (h: PositionHighlight) => string,
+  gamesWithEvals: GameWithEvals[],
+  keyOf: (e: MoveEval) => string,
   labelOf: (key: string) => string,
 ): ErrorBreakdownRow[] {
   const rows = new Map<string, ErrorBreakdownRow>();
-  for (const h of highlights) {
-    if (!h.classification || !(ERROR_CLASSES as readonly string[]).includes(h.classification)) continue;
-    const key = keyOf(h);
-    let row = rows.get(key);
-    if (!row) {
-      row = { key, label: labelOf(key), blunders: 0, mistakes: 0, inaccuracies: 0, total: 0 };
-      rows.set(key, row);
+  for (const { game, evals } of gamesWithEvals) {
+    for (const e of evals) {
+      if (e.mover !== game.color) continue;
+      const key = keyOf(e);
+      let row = rows.get(key);
+      if (!row) {
+        row = { key, label: "", blunders: 0, mistakes: 0, inaccuracies: 0, total: 0, moves: 0, errorRate: 0 };
+        rows.set(key, row);
+      }
+      row.moves++;
+      if (!isError(e)) continue;
+      row.total++;
+      if (e.classification === "blunder") row.blunders++;
+      else if (e.classification === "mistake") row.mistakes++;
+      else row.inaccuracies++;
     }
-    if (h.classification === "blunder") row.blunders++;
-    else if (h.classification === "mistake") row.mistakes++;
-    else if (h.classification === "inaccuracy") row.inaccuracies++;
-    row.total++;
   }
-  return Array.from(rows.values()).sort((a, b) => b.total - a.total);
+  const out = Array.from(rows.values());
+  for (const row of out) {
+    row.errorRate = Math.round((100 * row.total) / row.moves);
+    row.label = `${labelOf(row.key)} \u00b7 ${row.errorRate}%`;
+  }
+  return out;
 }
 
-const PHASE_BOUNDARIES: { key: string; label: string; maxMoveNumber: number }[] = [
-  { key: "opening", label: "Opening (1\u201310)", maxMoveNumber: 10 },
-  { key: "middlegame", label: "Middlegame (11\u201325)", maxMoveNumber: 25 },
-  { key: "endgame", label: "Endgame (26+)", maxMoveNumber: Infinity },
+const PHASES: { key: string; label: string; maxMoveNumber: number }[] = [
+  { key: "opening", label: "Moves 1\u201310", maxMoveNumber: 10 },
+  { key: "middlegame", label: "Moves 11\u201325", maxMoveNumber: 25 },
+  { key: "endgame", label: "Moves 26+", maxMoveNumber: Infinity },
 ];
 
-function phaseForPly(ply: number): string {
-  const moveNumber = Math.floor(ply / 2) + 1;
-  return PHASE_BOUNDARIES.find((p) => moveNumber <= p.maxMoveNumber)!.key;
+function moveNumberOf(ply: number): number {
+  return Math.floor(ply / 2) + 1;
 }
 
 export interface ErrorPatterns {
   byPiece: ErrorBreakdownRow[];
   byPhase: ErrorBreakdownRow[];
+  timePressure: TimePressureErrorRate | null;
+  recurring: RecurringMistake[];
 }
 
-/** Patterns behind your errors — which pieces and which phase of the game
- * they cluster in — rather than just a total count or a list of your worst
- * individual moments. */
-export function errorPatterns(gamesWithEvals: { game: Game; evals: MoveEval[] }[]): ErrorPatterns {
-  const all = gamesWithEvals.flatMap(({ game, evals }) => positionHighlightsForGame(game, evals));
+export function errorPatterns(gamesWithEvals: GameWithEvals[]): ErrorPatterns {
   const byPiece = tallyBy(
-    all,
-    (h) => pieceFromSan(h.san),
-    (key) => PIECE_LABEL[key as PieceKind] ?? key,
-  );
-  const phaseLabel = new Map(PHASE_BOUNDARIES.map((p) => [p.key, p.label]));
+    gamesWithEvals,
+    (e) => pieceFromSan(e.move_san),
+    (key) => PIECE_LABEL[key as PieceKind],
+  ).sort((a, b) => b.errorRate - a.errorRate);
+  const phaseIndex = (key: string) => PHASES.findIndex((p) => p.key === key);
   const byPhase = tallyBy(
-    all,
-    (h) => phaseForPly(h.ply),
-    (key) => phaseLabel.get(key) ?? key,
-  );
-  // Keep phases in chronological order rather than sorted by count.
-  byPhase.sort((a, b) => PHASE_BOUNDARIES.findIndex((p) => p.key === a.key) - PHASE_BOUNDARIES.findIndex((p) => p.key === b.key));
-  return { byPiece, byPhase };
+    gamesWithEvals,
+    (e) => PHASES.find((p) => moveNumberOf(e.ply) <= p.maxMoveNumber)!.key,
+    (key) => PHASES[phaseIndex(key)].label,
+  ).sort((a, b) => phaseIndex(a.key) - phaseIndex(b.key));
+  return {
+    byPiece,
+    byPhase,
+    timePressure: timePressureErrorRate(gamesWithEvals),
+    recurring: recurringMistakes(gamesWithEvals),
+  };
+}
+
+const TIME_PRESSURE_FRACTION = 0.1; // same "low time" definition timeUsage() uses
+const MIN_PRESSURE_MOVES = 20;
+
+export interface TimePressureErrorRate {
+  normalRate: number;
+  pressureRate: number;
+  normalMoves: number;
+  pressureMoves: number;
+}
+
+/** Share of moves that were errors, with a low clock versus otherwise. Reads
+ * the clocks stored on the game, since evals saved by older syncs lack them. */
+export function timePressureErrorRate(gamesWithEvals: GameWithEvals[]): TimePressureErrorRate | null {
+  const normal = { moves: 0, errors: 0 };
+  const pressure = { moves: 0, errors: 0 };
+  for (const { game, evals } of gamesWithEvals) {
+    if (!game.clocks || !game.clock_initial) continue;
+    for (const e of evals) {
+      if (e.mover !== game.color || e.ply >= game.clocks.length) continue;
+      const low = game.clocks[e.ply] / 100 < TIME_PRESSURE_FRACTION * game.clock_initial;
+      const bucket = low ? pressure : normal;
+      bucket.moves++;
+      if (isError(e)) bucket.errors++;
+    }
+  }
+  if (pressure.moves < MIN_PRESSURE_MOVES || normal.moves === 0) return null;
+  const rate = (b: { moves: number; errors: number }) => Math.round((1000 * b.errors) / b.moves) / 10;
+  return {
+    normalRate: rate(normal),
+    pressureRate: rate(pressure),
+    normalMoves: normal.moves,
+    pressureMoves: pressure.moves,
+  };
+}
+
+export interface RecurringMistake {
+  opening: string;
+  moveNumber: number;
+  color: "white" | "black";
+  san: string;
+  classification: string;
+  count: number;
+  exampleGameId: string;
+}
+
+const SEVERITY = ["inaccuracy", "mistake", "blunder"];
+
+/** The same flagged move at the same point of the same opening, in more than one game. */
+export function recurringMistakes(gamesWithEvals: GameWithEvals[], minCount = 2, limit = 10): RecurringMistake[] {
+  const groups = new Map<string, RecurringMistake>();
+  for (const { game, evals } of gamesWithEvals) {
+    if (!game.opening_name) continue;
+    for (const e of evals) {
+      if (e.mover !== game.color || !isError(e)) continue;
+      const key = [game.opening_name, e.ply, e.move_san].join("|");
+      const row = groups.get(key);
+      if (!row) {
+        groups.set(key, {
+          opening: game.opening_name,
+          moveNumber: moveNumberOf(e.ply),
+          color: game.color,
+          san: e.move_san,
+          classification: e.classification!,
+          count: 1,
+          exampleGameId: game.id,
+        });
+        continue;
+      }
+      row.count++;
+      if (SEVERITY.indexOf(e.classification!) > SEVERITY.indexOf(row.classification)) {
+        row.classification = e.classification!;
+        row.exampleGameId = game.id;
+      }
+    }
+  }
+  return Array.from(groups.values())
+    .filter((r) => r.count >= minCount)
+    .sort((a, b) => b.count - a.count || SEVERITY.indexOf(b.classification) - SEVERITY.indexOf(a.classification))
+    .slice(0, limit);
 }

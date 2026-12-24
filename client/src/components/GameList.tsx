@@ -46,7 +46,7 @@ export function GameList({ games, onSelect }: { games: GameSummary[]; onSelect: 
                 </div>
               </td>
               <td className="muted">{g.opening_name || "—"}</td>
-              <td>{(g.lichess_analyzed || g.local_analyzed) && <IconCheck className="analyzed-check" width={15} height={15} />}</td>
+              <td>{g.lichess_analyzed || g.local_analyzed ? <IconCheck className="analyzed-check" width={15} height={15} /> : null}</td>
             </tr>
           ))}
         </tbody>

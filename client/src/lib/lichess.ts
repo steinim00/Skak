@@ -158,7 +158,12 @@ export function normalizeGame(raw: any, username: string): NormalizedGame | null
   };
 }
 
-export function analysisToMoveEvals(gameId: string, movesSan: string[], analysis: RawAnalysisEntry[]) {
+export function analysisToMoveEvals(
+  gameId: string,
+  movesSan: string[],
+  analysis: RawAnalysisEntry[],
+  clocksCentis: number[] | null = null,
+) {
   // Mirror Python's zip() truncation: only produce rows for plies actually covered by analysis.
   return movesSan.slice(0, analysis.length).map((san, ply) => {
     const entry = analysis[ply];
@@ -173,7 +178,7 @@ export function analysisToMoveEvals(gameId: string, movesSan: string[], analysis
       mate: entry?.mate ?? null,
       best_move: entry?.best ?? null,
       classification: judgment ? JUDGMENT_TO_CLASSIFICATION[judgment] ?? null : null,
-      clock_seconds: null,
+      clock_seconds: clocksCentis && ply < clocksCentis.length ? clocksCentis[ply] / 100 : null,
     };
   });
 }

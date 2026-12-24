@@ -383,6 +383,55 @@
   color: var(--text-muted);
 }
 
+.pattern-note {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+}
+
+.recurring-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.recurring-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-sunken);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.recurring-row:hover {
+  border-color: var(--accent);
+}
+
+.recurring-row > :last-child {
+  margin-left: auto;
+}
+
+.recurring-count {
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.recurring-move {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- Empty / loading states ---------- */
 
 .empty-state {

@@ -42,7 +42,7 @@ export default function App() {
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
   const [games, setGames] = useState<GameSummary[]>([]);
-  const [total, setTotal] = useState(0);
+  const [totals, setTotals] = useState({ total: 0, wins: 0, losses: 0, draws: 0 });
   const [rating, setRating] = useState<RatingPoint[]>([]);
   const [openings, setOpenings] = useState<OpeningStat[]>([]);
   const [timeUsage, setTimeUsage] = useState<TimeUsage | null>(null);
@@ -61,7 +61,7 @@ export default function App() {
     setError(null);
     api.games(username, perf).then((r) => {
       setGames(r.games);
-      setTotal(r.total);
+      setTotals({ total: r.total, wins: r.wins, losses: r.losses, draws: r.draws });
     }).catch((e) => setError(String(e)));
     api.ratingHistory(username, perf).then((r) => setRating(r.data)).catch((e) => setError(String(e)));
     api.openings(username, perf).then((r) => setOpenings(r.data)).catch((e) => setError(String(e)));
@@ -91,10 +91,6 @@ export default function App() {
       setSyncing(false);
     }
   }
-
-  const wins = games.filter((g) => g.result === "win").length;
-  const losses = games.filter((g) => g.result === "loss").length;
-  const draws = games.filter((g) => g.result === "draw").length;
 
   return (
     <div className="app">
@@ -136,10 +132,10 @@ export default function App() {
       {username && (
         <>
           <div className="stat-row">
-            <StatTile label="Games loaded" value={total} sub={`${perf}`} icon={<IconLayers />} />
-            <StatTile label="Wins" value={wins} tone="good" icon={<IconCheckCircle />} />
-            <StatTile label="Losses" value={losses} tone="critical" icon={<IconXCircle />} />
-            <StatTile label="Draws" value={draws} icon={<IconMinusCircle />} />
+            <StatTile label="Games loaded" value={totals.total} sub={`${perf}`} icon={<IconLayers />} />
+            <StatTile label="Wins" value={totals.wins} tone="good" icon={<IconCheckCircle />} />
+            <StatTile label="Losses" value={totals.losses} tone="critical" icon={<IconXCircle />} />
+            <StatTile label="Draws" value={totals.draws} icon={<IconMinusCircle />} />
           </div>
 
           <section className="card">
@@ -168,7 +164,7 @@ export default function App() {
               <IconAlertTriangle className="card-icon" /> Blunders &amp; mistakes
             </h2>
             {blunders && <BlunderStats data={blunders} />}
-            {patterns && <ErrorPatterns data={patterns} />}
+            {patterns && <ErrorPatterns data={patterns} onSelectGame={setSelectedGame} />}
             {highlights && (
               <>
                 <PositionGallery
@@ -178,13 +174,13 @@ export default function App() {
                   onSelect={setSelectedGame}
                 />
                 <PositionGallery
-                  title="Common mistakes"
+                  title="Your biggest mistakes"
                   subtitle="Smaller than a blunder, but still a real drop in evaluation."
                   highlights={highlights.mistakes}
                   onSelect={setSelectedGame}
                 />
                 <PositionGallery
-                  title="Common inaccuracies"
+                  title="Your biggest inaccuracies"
                   subtitle="Not losing, but not the best move available either."
                   highlights={highlights.inaccuracies}
                   onSelect={setSelectedGame}
