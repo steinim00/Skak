@@ -1,37 +1,38 @@
-import { Chess } from "chess.js";
+import { Chess, type Move } from "chess.js";
 
-export interface PositionAtPly {
-  /** FEN of the position right before the move at `ply` was played — the
-   * actual decision point, not just "middlegame" or some other label. */
-  fen: string;
-  from?: string;
-  to?: string;
+export interface Arrow {
+  from: string;
+  to: string;
+  tone: "played" | "best";
 }
 
-/** `movesStr` is a space-separated SAN move list (e.g. Game.moves), `ply`
- * is 0-indexed (0 = White's first move). */
-export function positionForHighlight(movesStr: string, ply: number): PositionAtPly {
+export interface Position {
+  fen: string;
+  last: { from: string; to: string } | null;
+}
+
+/** Positions after 0, 1, 2, … moves. Stops early if a move can't be read. */
+export function replay(moves: string): Position[] {
   const chess = new Chess();
-  const sanMoves = movesStr.trim().split(/\s+/);
-  for (let i = 0; i < ply; i++) {
-    if (!sanMoves[i]) break;
+  const out: Position[] = [{ fen: chess.fen(), last: null }];
+  for (const san of moves.split(" ").filter(Boolean)) {
     try {
-      chess.move(sanMoves[i]);
+      const { from, to } = chess.move(san);
+      out.push({ fen: chess.fen(), last: { from, to } });
     } catch {
       break;
     }
   }
-  const fen = chess.fen();
-  let from: string | undefined;
-  let to: string | undefined;
-  if (sanMoves[ply]) {
-    try {
-      const move = chess.move(sanMoves[ply]);
-      from = move?.from;
-      to = move?.to;
-    } catch {
-      // Leave from/to undefined — MiniBoard just won't highlight anything.
-    }
+  return out;
+}
+
+/** Lichess gives best moves as UCI ("g1f3"), the local engine as SAN ("Nf3"). */
+export function readMove(fen: string, text: string | null): Move | null {
+  if (!text) return null;
+  const uci = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/.exec(text);
+  try {
+    return new Chess(fen).move(uci ? { from: uci[1], to: uci[2], promotion: uci[3] } : text);
+  } catch {
+    return null;
   }
-  return { fen, from, to };
 }

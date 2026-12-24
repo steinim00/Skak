@@ -103,7 +103,8 @@ export async function analyzeMovesSan(
       // path — so the eval graph and any diffing across plies is consistent
       // regardless of which engine/source produced the numbers.
       cp: Math.abs(after) < MATE_SCORE - 1000 ? after : null,
-      mate: null,
+      // White mating is positive. A mate already on the board counts as 1.
+      mate: Math.abs(after) < MATE_SCORE - 1000 ? null : Math.sign(after) * Math.max(1, MATE_SCORE - Math.abs(after)),
       best_move: bestMovesSan[ply],
       classification: classifyLoss(loss),
       clock_seconds: clocksCentis && ply < clocksCentis.length ? clocksCentis[ply] / 100 : null,

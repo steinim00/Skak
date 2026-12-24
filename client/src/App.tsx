@@ -1,210 +1,165 @@
-import { useEffect, useState } from "react";
-import {
-  api,
-  type BlunderStats as BlunderStatsT,
-  type ErrorPatterns as ErrorPatternsT,
-  type GameSummary,
-  type GroupedPositionHighlights,
-  type OpeningStat,
-  type Perf,
-  type RatingPoint,
-  type TimeUsage,
-} from "./api";
-import { RatingChart } from "./components/RatingChart";
-import { OpeningStats } from "./components/OpeningStats";
-import { TimeUsageChart } from "./components/TimeUsageChart";
-import { BlunderStats } from "./components/BlunderStats";
-import { ErrorPatterns } from "./components/ErrorPatterns";
-import { PositionGallery } from "./components/PositionGallery";
-import { GameList } from "./components/GameList";
-import { GameDetail } from "./components/GameDetail";
-import { SyncBar } from "./components/SyncBar";
-import { ErrorBanner } from "./components/ErrorBanner";
-import { StatTile } from "./components/StatTile";
-import { ThemeToggle } from "./components/ThemeToggle";
-import {
-  IconAlertTriangle,
-  IconBook,
-  IconCheckCircle,
-  IconClock,
-  IconLayers,
-  IconList,
-  IconMinusCircle,
-  IconPawn,
-  IconTrendingUp,
-  IconXCircle,
-} from "./components/Icons";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { analyzeGame, isAnalyzed, loadPlayer, syncPlayer, type PlayerData } from "./api";
+import { Header } from "./components/Header";
+import { plural } from "./lib/format";
+import { useRoute } from "./lib/route";
+import type { Game, Perf } from "./lib/types";
+import { GamesView } from "./views/Games";
+import { Mistakes } from "./views/Mistakes";
+import { Openings } from "./views/Openings";
+import { Overview } from "./views/Overview";
+import { Review } from "./views/Review";
+import { Time } from "./views/Time";
+import { Welcome } from "./views/Welcome";
+
+export interface Batch {
+  done: number;
+  total: number;
+  move: number;
+  moves: number;
+}
+
+export interface Analysis {
+  batch: Batch | null;
+  remaining: number;
+  start: (games: Game[]) => void;
+  stop: () => void;
+}
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function App() {
-  const [username, setUsername] = useState(() => localStorage.getItem("skak.username") || "");
-  const [perf, setPerf] = useState<Perf>("bullet");
-  const [syncing, setSyncing] = useState(false);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const route = useRoute();
+  const [username, setUsername] = useState(() => localStorage.getItem("skak.username") ?? "");
+  const [perf, setPerf] = useState<Perf>(() => (localStorage.getItem("skak.perf") === "bullet" ? "bullet" : "blitz"));
+  const [data, setData] = useState<PlayerData | null>(null);
+  const [syncing, setSyncing] = useState<number | null>(null);
+  const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
+  const [batch, setBatch] = useState<Batch | null>(null);
+  const stopped = useRef(false);
 
-  const [games, setGames] = useState<GameSummary[]>([]);
-  const [totals, setTotals] = useState({ total: 0, wins: 0, losses: 0, draws: 0 });
-  const [rating, setRating] = useState<RatingPoint[]>([]);
-  const [openings, setOpenings] = useState<OpeningStat[]>([]);
-  const [timeUsage, setTimeUsage] = useState<TimeUsage | null>(null);
-  const [blunders, setBlunders] = useState<BlunderStatsT | null>(null);
-  const [highlights, setHighlights] = useState<GroupedPositionHighlights | null>(null);
-  const [patterns, setPatterns] = useState<ErrorPatternsT | null>(null);
-  const [selectedGame, setSelectedGame] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    localStorage.setItem("skak.username", username);
-  }, [username]);
-
-  function refreshAll() {
-    if (!username) return;
-    setError(null);
-    api.games(username, perf).then((r) => {
-      setGames(r.games);
-      setTotals({ total: r.total, wins: r.wins, losses: r.losses, draws: r.draws });
-    }).catch((e) => setError(String(e)));
-    api.ratingHistory(username, perf).then((r) => setRating(r.data)).catch((e) => setError(String(e)));
-    api.openings(username, perf).then((r) => setOpenings(r.data)).catch((e) => setError(String(e)));
-    api.timeUsage(username, perf).then(setTimeUsage).catch((e) => setError(String(e)));
-    api.blunders(username, perf).then(setBlunders).catch((e) => setError(String(e)));
-    api.positionHighlights(username, perf).then(setHighlights).catch((e) => setError(String(e)));
-    api.errorPatterns(username, perf).then(setPatterns).catch((e) => setError(String(e)));
-  }
-
-  useEffect(() => {
-    refreshAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const reload = useCallback(async () => {
+    if (username) setData(await loadPlayer(username, perf));
   }, [username, perf]);
 
-  async function handleSync(full: boolean) {
-    if (!username) return;
-    setSyncing(true);
-    setSyncMessage(null);
-    setError(null);
+  useEffect(() => {
+    let current = true;
+    setData(null);
+    if (username) {
+      loadPlayer(username, perf).then(
+        (d) => current && setData(d),
+        (e) => current && setNotice({ text: errorText(e), bad: true }),
+      );
+    }
+    return () => {
+      current = false;
+    };
+  }, [username, perf]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [route.view, route.id]);
+
+  async function sync(name: string, full = false) {
+    setNotice(null);
+    setSyncing(0);
     try {
-      const r = await api.sync(username, { full });
-      setSyncMessage(`Fetched ${r.fetched} new game${r.fetched === 1 ? "" : "s"} for ${r.username}.`);
-      refreshAll();
+      const fetched = await syncPlayer(name, full, setSyncing);
+      localStorage.setItem("skak.username", name);
+      setUsername(name);
+      if (name === username) await reload();
+      setNotice({ text: fetched ? `${plural(fetched, "game")} added.` : "You're up to date.", bad: false });
     } catch (e) {
-      setError(String(e));
+      setNotice({ text: errorText(e), bad: true });
+      if (name === username) await reload();
     } finally {
-      setSyncing(false);
+      setSyncing(null);
     }
   }
 
+  async function startAnalysis(games: Game[]) {
+    stopped.current = false;
+    setNotice(null);
+    try {
+      for (const [i, game] of games.entries()) {
+        if (stopped.current) break;
+        setBatch({ done: i, total: games.length, move: 0, moves: 0 });
+        await analyzeGame(game, (move, moves) => setBatch({ done: i, total: games.length, move, moves }));
+        await reload();
+      }
+    } catch (e) {
+      setNotice({ text: errorText(e), bad: true });
+    } finally {
+      setBatch(null);
+    }
+  }
+
+  function changePerf(next: Perf) {
+    localStorage.setItem("skak.perf", next);
+    setPerf(next);
+  }
+
+  const analysis: Analysis = {
+    batch,
+    remaining: data ? data.games.filter((g) => !isAnalyzed(g)).length : 0,
+    start: startAnalysis,
+    stop: () => {
+      stopped.current = true;
+    },
+  };
+
+  const message = notice && (
+    <p className={`notice${notice.bad ? " bad" : ""}`} role="status">
+      {notice.text}
+      <button type="button" onClick={() => setNotice(null)}>
+        Dismiss
+      </button>
+    </p>
+  );
+
+  if (!username) return <Welcome onSubmit={sync} syncing={syncing} message={message} />;
+
   return (
-    <div className="app">
-      <header className="app-header">
-        <div className="app-header-glow" aria-hidden="true" />
-        <div className="app-header-row">
-          <div className="wordmark">
-            <span className="wordmark-icon">
-              <IconPawn width={20} height={20} />
-            </span>
-            <div>
-              <h1>Skak</h1>
-              <p className="subtitle">Lichess bullet &amp; blitz game analyzer</p>
-            </div>
-          </div>
-          <ThemeToggle />
-        </div>
-      </header>
-
-      <SyncBar
+    <>
+      <Header
+        view={route.view}
         username={username}
-        onUsernameChange={setUsername}
         perf={perf}
-        onPerfChange={setPerf}
-        onSync={handleSync}
+        onPerf={changePerf}
+        busy={batch !== null}
         syncing={syncing}
-        syncMessage={syncMessage}
+        onSync={sync}
       />
-
-      {error && <ErrorBanner message={error} />}
-
-      {!username && (
-        <div className="empty-state large">
-          <IconPawn width={28} height={28} className="empty-state-icon" />
-          <div>Enter your Lichess username above and hit Sync to get started.</div>
-        </div>
-      )}
-
-      {username && (
-        <>
-          <div className="stat-row">
-            <StatTile label="Games loaded" value={totals.total} sub={`${perf}`} icon={<IconLayers />} />
-            <StatTile label="Wins" value={totals.wins} tone="good" icon={<IconCheckCircle />} />
-            <StatTile label="Losses" value={totals.losses} tone="critical" icon={<IconXCircle />} />
-            <StatTile label="Draws" value={totals.draws} icon={<IconMinusCircle />} />
-          </div>
-
-          <section className="card">
-            <h2>
-              <IconTrendingUp className="card-icon" /> Rating trend
-            </h2>
-            <RatingChart data={rating} />
+      {message}
+      <main>
+        {!data ? (
+          <p className="band quiet">Loading your games…</p>
+        ) : data.games.length === 0 ? (
+          <section className="band">
+            <h1>No {perf} games here yet</h1>
+            <p>Sync to fetch your latest rated games from Lichess, or switch to your other speed above.</p>
           </section>
-
-          <section className="card">
-            <h2>
-              <IconBook className="card-icon" /> Openings
-            </h2>
-            <OpeningStats data={openings} />
-          </section>
-
-          <section className="card">
-            <h2>
-              <IconClock className="card-icon" /> Time usage
-            </h2>
-            {timeUsage && <TimeUsageChart data={timeUsage} />}
-          </section>
-
-          <section className="card">
-            <h2>
-              <IconAlertTriangle className="card-icon" /> Blunders &amp; mistakes
-            </h2>
-            {blunders && <BlunderStats data={blunders} />}
-            {patterns && <ErrorPatterns data={patterns} onSelectGame={setSelectedGame} />}
-            {highlights && (
-              <>
-                <PositionGallery
-                  title="Positions where you blundered"
-                  subtitle="Your biggest single drops in evaluation — the actual position, not just a phase label."
-                  highlights={highlights.blunders}
-                  onSelect={setSelectedGame}
-                />
-                <PositionGallery
-                  title="Your biggest mistakes"
-                  subtitle="Smaller than a blunder, but still a real drop in evaluation."
-                  highlights={highlights.mistakes}
-                  onSelect={setSelectedGame}
-                />
-                <PositionGallery
-                  title="Your biggest inaccuracies"
-                  subtitle="Not losing, but not the best move available either."
-                  highlights={highlights.inaccuracies}
-                  onSelect={setSelectedGame}
-                />
-                <PositionGallery
-                  title="Positions you handled well"
-                  subtitle="Moves that swung the position most in your favor."
-                  highlights={highlights.bestMoves}
-                  onSelect={setSelectedGame}
-                />
-              </>
-            )}
-          </section>
-
-          <section className="card">
-            <h2>
-              <IconList className="card-icon" /> Games
-            </h2>
-            <GameList games={games} onSelect={setSelectedGame} />
-          </section>
-        </>
-      )}
-
-      {selectedGame && <GameDetail gameId={selectedGame} onClose={() => setSelectedGame(null)} />}
-    </div>
+        ) : route.view === "mistakes" ? (
+          <Mistakes data={data} query={route.query} analysis={analysis} />
+        ) : route.view === "openings" ? (
+          <Openings games={data.games} />
+        ) : route.view === "time" ? (
+          <Time data={data} />
+        ) : route.view === "games" ? (
+          <GamesView games={data.games} />
+        ) : route.view === "game" && route.id ? (
+          <Review key={route.id} data={data} id={route.id} startPly={Number(route.query.get("ply")) || 0} analysis={analysis} />
+        ) : (
+          <Overview data={data} perf={perf} analysis={analysis} />
+        )}
+      </main>
+      <footer className="band">
+        <p>
+          Your games stay in this browser. Game data from{" "}
+          <a href={`https://lichess.org/@/${encodeURIComponent(username)}`}>Lichess</a>, analysis by Lichess and Stockfish.
+          Pieces by Cburnett and Rfc1394, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.
+        </p>
+      </footer>
+    </>
   );
 }

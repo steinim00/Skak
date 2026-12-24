@@ -118,7 +118,7 @@ export function normalizeGame(raw: any, username: string): NormalizedGame | null
   const status = raw.status as string;
   let result: Game["result"];
   if (winner == null) {
-    result = status === "draw" || status === "stalemate" ? "draw" : "other";
+    result = status === "aborted" || status === "noStart" ? "other" : "draw";
   } else {
     result = winner === color ? "win" : "loss";
   }

@@ -1,10 +1,31 @@
-/** Shared text-formatting helpers for chart labels. */
+import type { PlayerEval } from "./stats";
 
-/** Truncates a label to fit a single line in a fixed-width chart axis,
- * keeping the full text available for tooltips. Long opening names
- * (e.g. "Indian Defense: Accelerated London System") would otherwise wrap
- * to multiple lines and collide with adjacent category labels. */
-export function truncateLabel(text: string, max = 24): string {
-  if (text.length <= max) return text;
-  return `${text.slice(0, max - 1).trimEnd()}…`;
+export function moveLabel(ply: number, san: string): string {
+  return `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? "." : "…"} ${san}`;
+}
+
+export function evalLabel(e: PlayerEval): string {
+  if (e.mate != null) return e.mate > 0 ? `mate in ${e.mate}` : `mated in ${Math.abs(e.mate)}`;
+  if (e.cp == null) return "forced mate";
+  const pawns = e.cp / 100;
+  return `${pawns > 0 ? "+" : pawns < 0 ? "−" : ""}${Math.abs(pawns).toFixed(1)}`;
+}
+
+/** The evaluation as a sentence, for reading on its own. */
+export function evalSentence(e: PlayerEval): string {
+  if (e.mate != null) return e.mate > 0 ? `You can force mate in ${e.mate}.` : `You can be mated in ${Math.abs(e.mate)}.`;
+  if (e.cp == null) return "There is a forced mate.";
+  return `${evalLabel(e)} for you.`;
+}
+
+export function signed(n: number): string {
+  return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "0";
+}
+
+export function dateLabel(ms: number): string {
+  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }

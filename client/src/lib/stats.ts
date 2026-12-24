@@ -1,5 +1,4 @@
-/** Aggregation helpers for the dashboard — ported from the old server's
- * stats.py, operating on Game records already loaded from IndexedDB. */
+/** Everything the views show, computed from the games and evals in IndexedDB. */
 import type { Game, MoveEval } from "./types";
 import { PIECE_LABEL, pieceFromSan, type PieceKind } from "./moves";
 
@@ -18,35 +17,44 @@ export function ratingHistory(games: Game[]): RatingPoint[] {
     .map((g) => ({ createdAt: g.created_at, rating: g.user_rating as number, result: g.result }));
 }
 
-export interface OpeningStat {
-  name: string;
-  eco: string | null;
+export interface Score {
   games: number;
   wins: number;
   draws: number;
   losses: number;
-  winRate: number;
 }
 
-export function openingStats(games: Game[], limit = 15): OpeningStat[] {
-  const agg = new Map<string, OpeningStat>();
+export function scoreOf(games: Game[]): Score {
+  const count = (r: Game["result"]) => games.filter((g) => g.result === r).length;
+  return { games: games.length, wins: count("win"), draws: count("draw"), losses: count("loss") };
+}
+
+/** Points per game as a percentage: a draw is worth half. */
+export function scorePercent(s: Score): number {
+  const decided = s.wins + s.draws + s.losses;
+  return decided ? Math.round((100 * (s.wins + s.draws / 2)) / decided) : 0;
+}
+
+export interface OpeningFamily extends Score {
+  name: string;
+  variations: (Score & { name: string })[];
+}
+
+export function openingFamilies(games: Game[]): OpeningFamily[] {
+  const families = new Map<string, Map<string, Game[]>>();
   for (const g of games) {
     if (!g.opening_name) continue;
-    const key = g.opening_name;
-    let entry = agg.get(key);
-    if (!entry) {
-      entry = { name: key, eco: g.opening_eco, games: 0, wins: 0, draws: 0, losses: 0, winRate: 0 };
-      agg.set(key, entry);
-    }
-    entry.games += 1;
-    if (g.result === "win") entry.wins += 1;
-    else if (g.result === "draw") entry.draws += 1;
-    else if (g.result === "loss") entry.losses += 1;
+    const [family, ...rest] = g.opening_name.split(":");
+    const variation = rest.join(":").trim() || "Main line";
+    const variations = families.get(family) ?? new Map<string, Game[]>();
+    families.set(family, variations);
+    variations.set(variation, [...(variations.get(variation) ?? []), g]);
   }
-  const out = Array.from(agg.values());
-  for (const e of out) e.winRate = e.games ? Math.round((1000 * e.wins) / e.games) / 10 : 0;
-  out.sort((a, b) => b.games - a.games);
-  return out.slice(0, limit);
+  return Array.from(families, ([name, variations]) => ({
+    name,
+    ...scoreOf(Array.from(variations.values()).flat()),
+    variations: Array.from(variations, ([v, list]) => ({ name: v, ...scoreOf(list) })).sort((a, b) => b.games - a.games),
+  })).sort((a, b) => b.games - a.games);
 }
 
 function moveSpentSeconds(clocksCentis: number[], clockInitial: number, clockIncrement: number): number[] {
@@ -109,327 +117,179 @@ export function timeUsage(games: Game[]): TimeUsage {
   };
 }
 
-export interface BlunderGame {
-  gameId: string;
-  createdAt: number;
-  opening: string | null;
-  result: string;
-  blunders: number;
-  mistakes: number;
-  inaccuracies: number;
-  movesAnalyzed: number;
-}
+export type GameWithEvals = { game: Game; evals: MoveEval[] };
 
-export interface BlunderStats {
-  perGame: BlunderGame[];
-  totals: {
-    blunders: number;
-    mistakes: number;
-    inaccuracies: number;
-    movesAnalyzed: number;
-    blunderRate: number;
-  };
-  worstOpenings: { opening: string; blunders: number }[];
-  gamesAnalyzed: number;
-}
+export type Severity = "blunder" | "mistake" | "inaccuracy";
+export const SEVERITIES: Severity[] = ["blunder", "mistake", "inaccuracy"];
 
-export function blunderStats(games: Game[]): BlunderStats {
-  const analyzed = games
-    .filter((g) => g.lichess_analyzed || g.local_analyzed)
-    .sort((a, b) => a.created_at - b.created_at);
+export const SEVERITY_LABEL: Record<Severity, string> = {
+  blunder: "Blunder",
+  mistake: "Mistake",
+  inaccuracy: "Inaccuracy",
+};
 
-  const perGame: BlunderGame[] = analyzed.map((g) => ({
-    gameId: g.id,
-    createdAt: g.created_at,
-    opening: g.opening_name,
-    result: g.result,
-    blunders: g.blunders ?? 0,
-    mistakes: g.mistakes ?? 0,
-    inaccuracies: g.inaccuracies ?? 0,
-    movesAnalyzed: g.movesAnalyzed ?? 0,
-  }));
-
-  const totalBlunders = perGame.reduce((s, g) => s + g.blunders, 0);
-  const totalMistakes = perGame.reduce((s, g) => s + g.mistakes, 0);
-  const totalInaccuracies = perGame.reduce((s, g) => s + g.inaccuracies, 0);
-  const totalMoves = perGame.reduce((s, g) => s + g.movesAnalyzed, 0);
-
-  const openingBlunders = new Map<string, number>();
-  for (const g of perGame) {
-    if (g.blunders) {
-      const key = g.opening ?? "Unknown";
-      openingBlunders.set(key, (openingBlunders.get(key) ?? 0) + g.blunders);
-    }
-  }
-  const worstOpenings = Array.from(openingBlunders.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10)
-    .map(([opening, blunders]) => ({ opening, blunders }));
-
-  return {
-    perGame,
-    totals: {
-      blunders: totalBlunders,
-      mistakes: totalMistakes,
-      inaccuracies: totalInaccuracies,
-      movesAnalyzed: totalMoves,
-      blunderRate: totalMoves ? Math.round((10000 * totalBlunders) / totalMoves) / 100 : 0,
-    },
-    worstOpenings,
-    gamesAnalyzed: perGame.length,
-  };
-}
-
-/**
- * Instead of bucketing errors into a vague "opening/middlegame/endgame"
- * label, this surfaces the *actual positions* behind your biggest blunders
- * and your best swings — concrete diagrams instead of a phase name.
- *
- * "Swing" is the change in White-perspective eval this move caused, signed
- * from the mover's point of view: negative = this move made things worse
- * for you (a blunder candidate), positive = this move made things better
- * for you (you found a strong move in a tough or messy spot).
- *
- * Requires MoveEval.cp to be in a *consistent* perspective across plies
- * (White-perspective) — true for both the Lichess-analysis path and the
- * local-Stockfish path as of the analysis.ts perspective fix.
- */
-export interface PositionHighlight {
-  gameId: string;
-  ply: number;
-  san: string;
-  swingCp: number;
-  classification: string | null;
-  opponent: string;
-  createdAt: number;
-  opening: string | null;
-  result: Game["result"];
-  moves: string;
-}
-
-export function positionHighlightsForGame(game: Game, evals: MoveEval[]): PositionHighlight[] {
-  const byPly = new Map(evals.map((e) => [e.ply, e]));
-  const highlights: PositionHighlight[] = [];
-  for (const e of evals) {
-    if (e.mover !== game.color) continue;
-    if (e.cp === null) continue; // mate / unscored — skip rather than guess
-    const prev = e.ply === 0 ? null : byPly.get(e.ply - 1);
-    const before = e.ply === 0 ? 0 : (prev?.cp ?? null);
-    if (before === null) continue;
-    const swing = e.mover === "white" ? e.cp - before : before - e.cp;
-    highlights.push({
-      gameId: game.id,
-      ply: e.ply,
-      san: e.move_san,
-      swingCp: Math.round(swing),
-      classification: e.classification,
-      opponent: game.opponent,
-      createdAt: game.created_at,
-      opening: game.opening_name,
-      result: game.result,
-      moves: game.moves,
-    });
-  }
-  return highlights;
-}
-
-export interface GroupedPositionHighlights {
-  blunders: PositionHighlight[];
-  mistakes: PositionHighlight[];
-  inaccuracies: PositionHighlight[];
-  bestMoves: PositionHighlight[];
-}
-
-/** Groups error examples by their actual recorded classification (same
- * thresholds used everywhere else in the app) rather than re-deriving a
- * severity from the eval swing — "blunder" here means the same thing it
- * means in the per-game error counts. */
-export function groupedPositionHighlights(
-  gamesWithEvals: { game: Game; evals: MoveEval[] }[],
-  limit = 6,
-): GroupedPositionHighlights {
-  const all = gamesWithEvals.flatMap(({ game, evals }) => positionHighlightsForGame(game, evals));
-  const byClassification = (cls: string) =>
-    all
-      .filter((h) => h.classification === cls)
-      .sort((a, b) => a.swingCp - b.swingCp)
-      .slice(0, limit);
-  const bestMoves = all
-    .filter((h) => h.swingCp > 0)
-    .sort((a, b) => b.swingCp - a.swingCp)
-    .slice(0, limit);
-  return {
-    blunders: byClassification("blunder"),
-    mistakes: byClassification("mistake"),
-    inaccuracies: byClassification("inaccuracy"),
-    bestMoves,
-  };
-}
-
-type GameWithEvals = { game: Game; evals: MoveEval[] };
-
-export interface ErrorBreakdownRow {
-  key: string;
-  label: string;
-  blunders: number;
-  mistakes: number;
-  inaccuracies: number;
-  total: number;
-  moves: number;
-  errorRate: number;
-}
-
-function isError(e: MoveEval): boolean {
-  return e.classification === "blunder" || e.classification === "mistake" || e.classification === "inaccuracy";
-}
-
-/** Counts from the evals directly rather than from position highlights:
- * those need a centipawn swing, so they omit errors that allow a forced mate. */
-function tallyBy(
-  gamesWithEvals: GameWithEvals[],
-  keyOf: (e: MoveEval) => string,
-  labelOf: (key: string) => string,
-): ErrorBreakdownRow[] {
-  const rows = new Map<string, ErrorBreakdownRow>();
-  for (const { game, evals } of gamesWithEvals) {
-    for (const e of evals) {
-      if (e.mover !== game.color) continue;
-      const key = keyOf(e);
-      let row = rows.get(key);
-      if (!row) {
-        row = { key, label: "", blunders: 0, mistakes: 0, inaccuracies: 0, total: 0, moves: 0, errorRate: 0 };
-        rows.set(key, row);
-      }
-      row.moves++;
-      if (!isError(e)) continue;
-      row.total++;
-      if (e.classification === "blunder") row.blunders++;
-      else if (e.classification === "mistake") row.mistakes++;
-      else row.inaccuracies++;
-    }
-  }
-  const out = Array.from(rows.values());
-  for (const row of out) {
-    row.errorRate = Math.round((100 * row.total) / row.moves);
-    row.label = `${labelOf(row.key)} \u00b7 ${row.errorRate}%`;
-  }
-  return out;
-}
-
-const PHASES: { key: string; label: string; maxMoveNumber: number }[] = [
-  { key: "opening", label: "Moves 1\u201310", maxMoveNumber: 10 },
-  { key: "middlegame", label: "Moves 11\u201325", maxMoveNumber: 25 },
-  { key: "endgame", label: "Moves 26+", maxMoveNumber: Infinity },
+export type StageKey = "early" | "middle" | "late";
+export const STAGES: { key: StageKey; label: string; maxMoveNumber: number }[] = [
+  { key: "early", label: "Moves 1\u201310", maxMoveNumber: 10 },
+  { key: "middle", label: "Moves 11\u201325", maxMoveNumber: 25 },
+  { key: "late", label: "Moves 26 on", maxMoveNumber: Infinity },
 ];
 
-function moveNumberOf(ply: number): number {
-  return Math.floor(ply / 2) + 1;
+function severityOf(e: MoveEval): Severity | null {
+  return SEVERITIES.find((s) => s === e.classification) ?? null;
 }
 
-export interface ErrorPatterns {
-  byPiece: ErrorBreakdownRow[];
-  byPhase: ErrorBreakdownRow[];
-  timePressure: TimePressureErrorRate | null;
-  recurring: RecurringMistake[];
+function stageOf(ply: number): StageKey {
+  const moveNumber = Math.floor(ply / 2) + 1;
+  return STAGES.find((s) => moveNumber <= s.maxMoveNumber)!.key;
 }
 
-export function errorPatterns(gamesWithEvals: GameWithEvals[]): ErrorPatterns {
-  const byPiece = tallyBy(
-    gamesWithEvals,
-    (e) => pieceFromSan(e.move_san),
-    (key) => PIECE_LABEL[key as PieceKind],
-  ).sort((a, b) => b.errorRate - a.errorRate);
-  const phaseIndex = (key: string) => PHASES.findIndex((p) => p.key === key);
-  const byPhase = tallyBy(
-    gamesWithEvals,
-    (e) => PHASES.find((p) => moveNumberOf(e.ply) <= p.maxMoveNumber)!.key,
-    (key) => PHASES[phaseIndex(key)].label,
-  ).sort((a, b) => phaseIndex(a.key) - phaseIndex(b.key));
-  return {
-    byPiece,
-    byPhase,
-    timePressure: timePressureErrorRate(gamesWithEvals),
-    recurring: recurringMistakes(gamesWithEvals),
-  };
+/** An evaluation from your side of the board. Null means unknown. */
+export interface PlayerEval {
+  cp: number | null;
+  mate: number | null;
 }
 
-const TIME_PRESSURE_FRACTION = 0.1; // same "low time" definition timeUsage() uses
-const MIN_PRESSURE_MOVES = 20;
-
-export interface TimePressureErrorRate {
-  normalRate: number;
-  pressureRate: number;
-  normalMoves: number;
-  pressureMoves: number;
-}
-
-/** Share of moves that were errors, with a low clock versus otherwise. Reads
- * the clocks stored on the game, since evals saved by older syncs lack them. */
-export function timePressureErrorRate(gamesWithEvals: GameWithEvals[]): TimePressureErrorRate | null {
-  const normal = { moves: 0, errors: 0 };
-  const pressure = { moves: 0, errors: 0 };
-  for (const { game, evals } of gamesWithEvals) {
-    if (!game.clocks || !game.clock_initial) continue;
-    for (const e of evals) {
-      if (e.mover !== game.color || e.ply >= game.clocks.length) continue;
-      const low = game.clocks[e.ply] / 100 < TIME_PRESSURE_FRACTION * game.clock_initial;
-      const bucket = low ? pressure : normal;
-      bucket.moves++;
-      if (isError(e)) bucket.errors++;
-    }
-  }
-  if (pressure.moves < MIN_PRESSURE_MOVES || normal.moves === 0) return null;
-  const rate = (b: { moves: number; errors: number }) => Math.round((1000 * b.errors) / b.moves) / 10;
-  return {
-    normalRate: rate(normal),
-    pressureRate: rate(pressure),
-    normalMoves: normal.moves,
-    pressureMoves: pressure.moves,
-  };
-}
-
-export interface RecurringMistake {
-  opening: string;
-  moveNumber: number;
-  color: "white" | "black";
+export interface PlayerError {
+  id: string;
+  game: Game;
+  ply: number;
   san: string;
-  classification: string;
-  count: number;
-  exampleGameId: string;
+  best: string | null;
+  severity: Severity;
+  piece: PieceKind;
+  stage: StageKey;
+  before: PlayerEval;
+  after: PlayerEval;
+  repeatKey: string | null;
+  repeats: number;
 }
 
-const SEVERITY = ["inaccuracy", "mistake", "blunder"];
+function playerEval(e: MoveEval | undefined, color: Game["color"]): PlayerEval {
+  const sign = color === "white" ? 1 : -1;
+  return {
+    cp: e?.cp == null ? null : e.cp * sign,
+    mate: e?.mate == null ? null : e.mate * sign,
+  };
+}
 
-/** The same flagged move at the same point of the same opening, in more than one game. */
-export function recurringMistakes(gamesWithEvals: GameWithEvals[], minCount = 2, limit = 10): RecurringMistake[] {
-  const groups = new Map<string, RecurringMistake>();
-  for (const { game, evals } of gamesWithEvals) {
-    if (!game.opening_name) continue;
+/** A single number for sorting; an unscored position after an error is a forced mate. */
+function evalValue(e: PlayerEval, fallback: number): number {
+  if (e.mate != null) return e.mate > 0 ? 1500 : -1500;
+  return Math.max(-1500, Math.min(1500, e.cp ?? fallback));
+}
+
+export function errorCost(e: PlayerError): number {
+  return evalValue(e.before, 0) - evalValue(e.after, -1500);
+}
+
+/** Every flagged move you played, worst first. A repeat is the same move at
+ * the same point of the same opening in more than one game. */
+export function playerErrors(analyzed: GameWithEvals[]): PlayerError[] {
+  const errors: PlayerError[] = [];
+  const repeats = new Map<string, number>();
+  for (const { game, evals } of analyzed) {
+    const byPly = new Map(evals.map((e) => [e.ply, e]));
     for (const e of evals) {
-      if (e.mover !== game.color || !isError(e)) continue;
-      const key = [game.opening_name, e.ply, e.move_san].join("|");
-      const row = groups.get(key);
-      if (!row) {
-        groups.set(key, {
-          opening: game.opening_name,
-          moveNumber: moveNumberOf(e.ply),
-          color: game.color,
-          san: e.move_san,
-          classification: e.classification!,
-          count: 1,
-          exampleGameId: game.id,
-        });
-        continue;
-      }
-      row.count++;
-      if (SEVERITY.indexOf(e.classification!) > SEVERITY.indexOf(row.classification)) {
-        row.classification = e.classification!;
-        row.exampleGameId = game.id;
-      }
+      const severity = severityOf(e);
+      if (e.mover !== game.color || !severity) continue;
+      const repeatKey = game.opening_name ? `${game.opening_name}|${e.ply}|${e.move_san}` : null;
+      if (repeatKey) repeats.set(repeatKey, (repeats.get(repeatKey) ?? 0) + 1);
+      errors.push({
+        id: `${game.id}-${e.ply}`,
+        game,
+        ply: e.ply,
+        san: e.move_san,
+        best: e.best_move,
+        severity,
+        piece: pieceFromSan(e.move_san),
+        stage: stageOf(e.ply),
+        before: e.ply === 0 ? { cp: 0, mate: null } : playerEval(byPly.get(e.ply - 1), game.color),
+        after: playerEval(e, game.color),
+        repeatKey,
+        repeats: 1,
+      });
     }
   }
-  return Array.from(groups.values())
-    .filter((r) => r.count >= minCount)
-    .sort((a, b) => b.count - a.count || SEVERITY.indexOf(b.classification) - SEVERITY.indexOf(a.classification))
-    .slice(0, limit);
+  for (const e of errors) if (e.repeatKey) e.repeats = repeats.get(e.repeatKey)!;
+  return errors.sort(
+    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || errorCost(b) - errorCost(a),
+  );
+}
+
+/** One example per repeated error, most repeated first. */
+export function repeatedErrors(errors: PlayerError[]): PlayerError[] {
+  const seen = new Map<string, PlayerError>();
+  for (const e of errors) if (e.repeatKey && e.repeats > 1 && !seen.has(e.repeatKey)) seen.set(e.repeatKey, e);
+  return Array.from(seen.values()).sort((a, b) => b.repeats - a.repeats);
+}
+
+export interface ErrorRate<K extends string = string> {
+  key: K;
+  label: string;
+  moves: number;
+  errors: number;
+  rate: number;
+}
+
+function errorRates<K extends string>(
+  analyzed: GameWithEvals[],
+  keyOf: (e: MoveEval, game: Game) => K | null,
+  labelOf: (key: K) => string,
+): ErrorRate<K>[] {
+  const rows = new Map<K, ErrorRate<K>>();
+  for (const { game, evals } of analyzed) {
+    for (const e of evals) {
+      if (e.mover !== game.color) continue;
+      const key = keyOf(e, game);
+      if (key == null) continue;
+      const row = rows.get(key) ?? { key, label: labelOf(key), moves: 0, errors: 0, rate: 0 };
+      rows.set(key, row);
+      row.moves++;
+      if (severityOf(e)) row.errors++;
+    }
+  }
+  for (const row of rows.values()) row.rate = Math.round((100 * row.errors) / row.moves);
+  return Array.from(rows.values());
+}
+
+export function ratesByPiece(analyzed: GameWithEvals[]): ErrorRate<PieceKind>[] {
+  return errorRates(analyzed, (e) => pieceFromSan(e.move_san), (k) => PIECE_LABEL[k]).sort((a, b) => b.rate - a.rate);
+}
+
+export function ratesByStage(analyzed: GameWithEvals[]): ErrorRate<StageKey>[] {
+  const order = STAGES.map((s) => s.key);
+  return errorRates(analyzed, (e) => stageOf(e.ply), (k) => STAGES.find((s) => s.key === k)!.label).sort(
+    (a, b) => order.indexOf(a.key) - order.indexOf(b.key),
+  );
+}
+
+export function overallRate(analyzed: GameWithEvals[]): number {
+  return errorRates(analyzed, () => "all", (k) => k)[0]?.rate ?? 0;
+}
+
+const MIN_LOW_CLOCK_MOVES = 20;
+
+/** Error rate with under a tenth of the clock left versus more. Reads the
+ * clocks stored on the game, since evals saved by older syncs lack them. */
+export function ratesByClock(analyzed: GameWithEvals[]): { low: ErrorRate; normal: ErrorRate } | null {
+  const rows = errorRates<string>(
+    analyzed,
+    (e, game) => {
+      if (!game.clocks || !game.clock_initial || e.ply >= game.clocks.length) return null;
+      return game.clocks[e.ply] / 100 < 0.1 * game.clock_initial ? "low" : "normal";
+    },
+    (k) => (k === "low" ? "Under 10% of the clock" : "More time left"),
+  );
+  const low = rows.find((r) => r.key === "low");
+  const normal = rows.find((r) => r.key === "normal");
+  return low && normal && low.moves >= MIN_LOW_CLOCK_MOVES ? { low, normal } : null;
+}
+
+/** White's winning chances in percent, using Lichess's published curve. */
+export function winChance(e: MoveEval): number {
+  if (e.mate != null) return e.mate > 0 ? 100 : 0;
+  // Local analyses saved before mates were recorded: a blunder allowed the mate, any other move is delivering it.
+  if (e.cp == null) return (e.mover === "white") === (e.classification !== "blunder") ? 100 : 0;
+  return 100 / (1 + Math.exp(-0.00368208 * e.cp));
 }

@@ -20,21 +20,55 @@ Source: GitHub Actions**.
 
 ## How it works
 
-- **Lichess data** — `client/src/lib/lichess.ts` calls the
+- **Lichess data**: `client/src/lib/lichess.ts` streams the
   [games export API](https://lichess.org/api#tag/Games/operation/apiGamesUser)
-  (`GET /api/games/user/{username}`) directly from the browser as streamed
-  NDJSON, which already includes clocks, opening data, and — for games
-  you've had analyzed on Lichess — per-move evals and blunder/mistake/
-  inaccuracy judgments, for free.
-- **Storage** — `client/src/lib/db.ts` wraps IndexedDB (games + per-move
-  evals + sync state), replacing what would otherwise be a server database.
-- **Stats** — `client/src/lib/stats.ts` computes rating trend, opening
-  win rates, time usage, and blunder aggregates from what's in IndexedDB.
-- **Analysis fallback** — for games Lichess hasn't analyzed, clicking
-  "Analyze this game" runs a real Stockfish engine *in your browser* via
-  WebAssembly (`client/src/lib/engine.ts` + `analysis.ts`, using the
-  single-threaded build in `client/public/engine/` so it needs no special
-  cross-origin-isolation headers — which GitHub Pages can't set anyway).
+  straight to the browser. Bullet and blitz are fetched separately, up to 300
+  games each, including clocks, openings and any existing computer analysis.
+- **Storage**: `client/src/lib/db.ts` keeps games and evaluations in IndexedDB.
+- **Numbers**: `client/src/lib/stats.ts` turns those into errors, repeated
+  mistakes, error rates, opening scores and time use.
+- **Analysis**: games Lichess hasn't analyzed can be run through Stockfish in
+  the browser, one at a time from a game or ten at a time from Mistakes.
+
+## Views
+
+Overview, Mistakes, Openings, Time, Games, and a move-by-move review of each
+game (arrow keys step through it). Every view and filter has its own address,
+such as `#/mistakes?piece=knight`, so back and bookmarks work.
 
 ## Local development
 
+```bash
+cd client
+npm install
+npm run dev
+```
+
+Then open http://localhost:5173.
+
+## How the numbers are computed
+
+- **Blunder, mistake, inaccuracy**: Lichess's own judgment where it exists.
+  Otherwise the centipawns lost against the best move: 300, 120 and 40.
+- **Error rate**: the share of your moves that were any of the three.
+- **Repeated mistake**: the same flagged move, at the same move number, in the
+  same opening variation, in more than one game.
+- **Opening score**: wins plus half of draws, over games played.
+- **Low clock**: under a tenth of the starting time left after the move.
+
+## Limitations
+
+- Patterns only cover analyzed games.
+- The bundled engine is Stockfish's single-threaded "lite" build at depth 14.
+- Data lives in this browser. Clearing site data removes it.
+
+## Credits
+
+Chess pieces (`client/public/pieces.svg`) by Cburnett and Rfc1394, modified by
+shaack, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+Stockfish is GPLv3; its license is in `client/public/engine/`.
+
+## Optional: standalone Python backend
+
+`server/` holds an earlier FastAPI, SQLite and native Stockfish version. The
+live site doesn't use it.

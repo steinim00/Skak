@@ -1,141 +1,68 @@
+/* A tournament vinyl board: ivory and green, with the red of a clock flag for errors. */
 :root {
   color-scheme: light;
+  --bg: #ffffff;
+  --raised: #eef1ee;
+  --line: #d9dfda;
+  --ink: #14201a;
+  --quiet: #56645c;
+  --field: #1f4b38;
+  --field-line: #3d6a56;
+  --field-ink: #f6f4e8;
+  --field-quiet: #c3d4c8;
+  --button: #14201a;
+  --button-ink: #ffffff;
+  --data: #1f6b4c;
+  --blunder: #d63a1f;
+  --mistake: #e58a2b;
+  --inaccuracy: #d3ad1c;
+  --win: #2f8a5f;
+  --draw: #97a39c;
+  --loss: #14201a;
 
-  /* Layered dark-first surface system */
-  --page-bg: #f6f5f2;
-  --surface-1: #fcfcfb;
-  --surface-raised: #ffffff;
-  --surface-sunken: #f0efea;
-  --text-primary: #0b0b0b;
-  --text-secondary: #52514e;
-  --text-muted: #85837c;
-  --gridline: #e1e0d9;
-  --baseline: #c3c2b7;
-  --border: rgba(11, 11, 11, 0.1);
-  --border-strong: rgba(11, 11, 11, 0.16);
-  --shadow-card: 0 1px 2px rgba(20, 16, 8, 0.04);
-  --header-glow: none;
-
-  /* Brand accent — warm gold, distinct from the chart data palette below */
-  --accent: #a9792f;
-  --accent-bright: #c4932f;
-  --accent-ink: #1c1304;
-  --accent-soft: rgba(169, 121, 47, 0.12);
-  --accent-ring: rgba(169, 121, 47, 0.35);
-
-  /* Chart data colors — validated categorical/status palette, do not retheme ad hoc */
-  --series-1: #2a78d6; /* blue */
-  --series-2: #eb6834; /* orange */
-  --series-3: #1baf7a; /* aqua */
-  --series-4: #eda100; /* yellow */
-
-  --status-good: #0ca30c;
-  --status-warning: #fab219;
-  --status-serious: #ec835a;
-  --status-critical: #d03b3b;
-  --status-neutral: #898781;
-
-  --delta-good-text: #006300;
-
-  /* Chess board — fixed wood tones, independent of UI theme */
-  --board-light: #ead9b9;
-  --board-dark: #8b6245;
-  --board-highlight: #d4a24a;
-  --board-highlight-ring: rgba(212, 162, 74, 0.55);
-  --board-piece-white: #fbf8f2;
-  --board-piece-white-outline: #2b1d12;
-  --board-piece-black: #241812;
-  --board-piece-black-outline: #fbf8f2;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --page-bg: #08090b;
-    --surface-1: #121316;
-    --surface-raised: #1b1d21;
-    --surface-sunken: #0c0d0f;
-    --text-primary: #f5f4f0;
-    --text-secondary: #c3c2b7;
-    --text-muted: #8b8a84;
-    --gridline: #24262a;
-    --baseline: #35373c;
-    --border: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.14);
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.55);
-    --header-glow: radial-gradient(60% 100% at 18% 0%, rgba(212, 162, 74, 0.16), transparent 70%);
-
-    --accent: #d4a24a;
-    --accent-bright: #ecc373;
-    --accent-ink: #19130a;
-    --accent-soft: rgba(212, 162, 74, 0.14);
-    --accent-ring: rgba(212, 162, 74, 0.4);
-
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --series-3: #199e70;
-    --series-4: #c98500;
-
-    --status-good: #0ca30c;
-    --status-warning: #fab219;
-    --status-serious: #ec835a;
-    --status-critical: #e66767;
-    --status-neutral: #898781;
-
-    --delta-good-text: #0ca30c;
-  }
+  --sq-light: #f0eedd;
+  --sq-dark: #6f9a78;
+  --arrow-best: #1f5fd0;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page-bg: #08090b;
-  --surface-1: #121316;
-  --surface-raised: #1b1d21;
-  --surface-sunken: #0c0d0f;
-  --text-primary: #f5f4f0;
-  --text-secondary: #c3c2b7;
-  --text-muted: #8b8a84;
-  --gridline: #24262a;
-  --baseline: #35373c;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.55);
-  --header-glow: radial-gradient(60% 100% at 18% 0%, rgba(212, 162, 74, 0.16), transparent 70%);
-
-  --accent: #d4a24a;
-  --accent-bright: #ecc373;
-  --accent-ink: #19130a;
-  --accent-soft: rgba(212, 162, 74, 0.14);
-  --accent-ring: rgba(212, 162, 74, 0.4);
-
-  --series-1: #3987e5;
-  --series-2: #d95926;
-  --series-3: #199e70;
-  --series-4: #c98500;
-
-  --status-good: #0ca30c;
-  --status-warning: #fab219;
-  --status-serious: #ec835a;
-  --status-critical: #e66767;
-  --status-neutral: #898781;
-
-  --delta-good-text: #0ca30c;
+  --bg: #101513;
+  --raised: #1c2421;
+  --line: #2b3531;
+  --ink: #f1f0e6;
+  --quiet: #a0ada6;
+  --field: #1b4231;
+  --field-line: #356150;
+  --button: #f1efe0;
+  --button-ink: #14201a;
+  --data: #8fc7a4;
+  --blunder: #f0563a;
+  --mistake: #f0a04a;
+  --inaccuracy: #e6cb55;
+  --win: #7dbd95;
+  --draw: #6c7a73;
+  --loss: #f1efe0;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  height: 100%;
-}
-
-body {
-  margin: 0;
-  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  background: var(--page-bg);
-  color: var(--text-primary);
-  -webkit-font-smoothing: antialiased;
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #101513;
+    --raised: #1c2421;
+    --line: #2b3531;
+    --ink: #f1f0e6;
+    --quiet: #a0ada6;
+    --field: #1b4231;
+    --field-line: #356150;
+    --button: #f1efe0;
+    --button-ink: #14201a;
+    --data: #8fc7a4;
+    --blunder: #f0563a;
+    --mistake: #f0a04a;
+    --inaccuracy: #e6cb55;
+    --win: #7dbd95;
+    --draw: #6c7a73;
+    --loss: #f1efe0;
+  }
 }
