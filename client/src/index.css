@@ -13,6 +13,7 @@ h1 { font-size: clamp(30px, 4vw, 46px); font-weight: 800; line-height: 1.06; let
 h2 { font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
 p { max-width: 66ch; }
 h1 + p, .heading + p { margin-top: 12px; }
+h2 + p { margin-top: 6px; }
 .rates b, .games .rating, .games .errors, .score { font-variant-numeric: tabular-nums; }
 small { font-size: 13px; color: var(--quiet); font-weight: 400; }
 a { color: inherit; text-underline-offset: 3px; }
@@ -162,8 +163,10 @@ progress { width: 100%; height: 8px; accent-color: var(--data); }
 /* Mistakes and review share one layout: board, then what it means */
 .study { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr) 270px; gap: 32px; align-items: start; margin-top: 24px; }
 .review .study { grid-template-columns: minmax(0, 620px) minmax(0, 1fr); }
-.detail h2 + p { margin-top: 8px; color: var(--quiet); }
+.detail h3 { margin: 24px 0 0; font-size: 18px; line-height: 1.3; }
+.detail h2 + p, .detail p + p:not(.actions), .detail h3 + p { margin-top: 8px; color: var(--quiet); }
 .detail h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 28px; }
+.band > .chips { margin-top: 24px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips a { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding-inline: 14px; border-radius: 20px; background: var(--raised); text-decoration: none; }
 .chips a[aria-current] { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }
@@ -216,7 +219,7 @@ progress { width: 100%; height: 8px; accent-color: var(--data); }
 
 /* Openings */
 .openings { margin-top: 20px; }
-.openings summary, .openings li { display: grid; grid-template-columns: minmax(0, 2fr) 90px minmax(0, 2fr) 150px; align-items: center; gap: 20px; min-height: 56px; }
+.openings summary, .openings li { display: grid; grid-template-columns: minmax(0, 2fr) 130px minmax(0, 2fr) 150px; align-items: center; gap: 20px; min-height: 56px; }
 .openings summary { border-top: 1px solid var(--line); cursor: pointer; }
 .openings summary::-webkit-details-marker { display: none; }
 .openings summary b::before { content: "+"; display: inline-block; width: 24px; color: var(--quiet); }
@@ -225,6 +228,16 @@ progress { width: 100%; height: 8px; accent-color: var(--data); }
 .openings li { padding-left: 24px; min-height: 44px; color: var(--quiet); }
 .openings .score { text-align: right; font-weight: 700; color: var(--ink); }
 .openings li .score { font-weight: 400; }
+
+.openings summary > span:nth-child(2), .openings li > span:nth-child(2) { white-space: nowrap; }
+.outcomes { margin-top: 20px; }
+.outcomes li { display: grid; grid-template-columns: minmax(0, 1.2fr) 90px minmax(0, 2fr) 150px; align-items: center; gap: 20px; min-height: 56px; border-top: 1px solid var(--line); }
+.outcomes .score { text-align: right; font-weight: 700; }
+.fineprint { margin-top: 12px; font-size: 14px; color: var(--quiet); }
+.lines button { display: grid; justify-items: start; gap: 2px; width: 100%; padding: 12px; background: none; font-weight: 400; text-align: left; }
+.lines span { font-size: 14px; color: var(--quiet); }
+.lines button:hover, .lines [aria-current] { background: var(--raised); }
+.field .lines [aria-current] :is(span, small) { color: var(--ink); }
 
 /* Time */
 .figures { display: grid; gap: 28px; align-content: start; }
@@ -266,6 +279,7 @@ footer { border-top: 1px solid var(--line); font-size: 14px; }
 
 @media (max-width: 1100px) {
   .study { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .study .lines { grid-column: 1 / -1; }
   .study .errorlist { grid-column: 1 / -1; max-height: 330px; }
 }
 @media (max-width: 900px) {
@@ -283,13 +297,13 @@ footer { border-top: 1px solid var(--line); font-size: 14px; }
 @media (max-width: 720px) {
   .hero, .welcome, .split, .study, .review .study, .findings a { grid-template-columns: minmax(0, 1fr); }
   .hero .board { max-width: 480px; }
-  .openings summary, .openings li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding-block: 10px; }
-  .openings .scorebar { grid-row: 2; }
-  .openings summary > span:nth-child(2), .openings li > span:nth-child(2) { text-align: right; }
+  .openings summary, .openings li, .outcomes li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding-block: 10px; }
+  .openings .scorebar, .outcomes .scorebar { grid-row: 2; }
+  .openings summary > span:nth-child(2), .openings li > span:nth-child(2), .outcomes li > span:nth-child(2) { text-align: right; }
 }
 @media (max-width: 480px) {
   .topbar .wordmark { font-size: 0; gap: 0; }
-  .topbar nav a { padding-inline: 8px; }
+  .topbar nav a { padding-inline: 6px; font-size: 14px; }
   .topbar .segmented button { padding-inline: 10px; }
   .account summary { max-width: 96px; }
   .topbar .primary { padding-inline: 12px; }

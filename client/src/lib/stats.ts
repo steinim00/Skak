@@ -35,9 +35,13 @@ export function scorePercent(s: Score): number {
   return decided ? Math.round((100 * (s.wins + s.draws / 2)) / decided) : 0;
 }
 
-export interface OpeningFamily extends Score {
+export interface OpeningRow extends Score {
   name: string;
-  variations: (Score & { name: string })[];
+  list: Game[];
+}
+
+export interface OpeningFamily extends OpeningRow {
+  variations: OpeningRow[];
 }
 
 export function openingFamilies(games: Game[]): OpeningFamily[] {
@@ -50,10 +54,10 @@ export function openingFamilies(games: Game[]): OpeningFamily[] {
     families.set(family, variations);
     variations.set(variation, [...(variations.get(variation) ?? []), g]);
   }
+  const row = (name: string, list: Game[]): OpeningRow => ({ name, list, ...scoreOf(list) });
   return Array.from(families, ([name, variations]) => ({
-    name,
-    ...scoreOf(Array.from(variations.values()).flat()),
-    variations: Array.from(variations, ([v, list]) => ({ name: v, ...scoreOf(list) })).sort((a, b) => b.games - a.games),
+    ...row(name, Array.from(variations.values()).flat()),
+    variations: Array.from(variations, ([v, list]) => row(v, list)).sort((a, b) => b.games - a.games),
   })).sort((a, b) => b.games - a.games);
 }
 

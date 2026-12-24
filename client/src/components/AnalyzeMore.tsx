@@ -6,7 +6,7 @@ import type { Game } from "../lib/types";
 const BATCH_SIZE = 10;
 
 export function AnalyzeMore({ games, analysis }: { games: Game[]; analysis: Analysis }) {
-  const { batch, remaining, start, stop } = analysis;
+  const { batch, remaining, start, stop, busy } = analysis;
   if (batch) {
     const progress = (batch.done + (batch.moves ? batch.move / batch.moves : 0)) / batch.total;
     return (
@@ -29,7 +29,7 @@ export function AnalyzeMore({ games, analysis }: { games: Game[]; analysis: Anal
       <p>
         {plural(games.length - remaining, "game")} of {games.length} analyzed. More games give steadier patterns.
       </p>
-      <button type="button" onClick={() => start(next)}>
+      <button type="button" disabled={busy} onClick={() => start(next)}>
         Analyze {next.length === 1 ? "1 more game" : `${next.length} more games`}
       </button>
     </div>

@@ -1,14 +1,17 @@
+import { useMemo } from "react";
 import type { Analysis } from "../App";
-import type { PlayerData } from "../api";
+import type { FactsById, PlayerData } from "../api";
 import { AnalyzeMore } from "../components/AnalyzeMore";
 import { ScoreBar } from "../components/Bits";
 import { ErrorBoard, ErrorMoves } from "../components/ErrorBoard";
 import { GameTable } from "../components/GameTable";
 import { RatingChart } from "../components/Charts";
-import { moveLabel, plural, signed } from "../lib/format";
+import { judgeGames } from "../lib/facts";
+import { moveLabel, moveText, plural, signed } from "../lib/format";
+import { weakLines } from "../lib/openings";
+import { groupOf, isGivenAway, queenMoments } from "../lib/queen";
 import { href } from "../lib/route";
 import {
-  openingFamilies,
   overallRate,
   playerErrors,
   ratesByClock,
@@ -22,7 +25,6 @@ import {
 import type { Perf } from "../lib/types";
 
 const MIN_MOVES = 30;
-const MIN_GAMES = 10;
 
 interface Finding {
   text: string;
@@ -30,7 +32,7 @@ interface Finding {
   link: string;
 }
 
-function findings(data: PlayerData): Finding[] {
+function findings(data: PlayerData, facts: FactsById | null): Finding[] {
   const out: Finding[] = [];
   const overall = overallRate(data.analyzed);
 
@@ -60,20 +62,35 @@ function findings(data: PlayerData): Finding[] {
       link: href("time"),
     });
   }
-  const opening = openingFamilies(data.games)
-    .filter((o) => o.games >= MIN_GAMES)
-    .sort((a, b) => scorePercent(a) - scorePercent(b))[0];
-  if (opening && scorePercent(opening) < scorePercent(scoreOf(data.games))) {
+  const judged = facts ? judgeGames(data.games, facts, data.analyzed) : [];
+  for (const color of ["white", "black"] as const) {
+    const [line] = weakLines(judged.filter((g) => g.game.color === color));
+    if (!line) continue;
     out.push({
-      text: `${opening.name} is your lowest-scoring opening`,
-      detail: `${scorePercent(opening)}% from ${plural(opening.games, "game")}.`,
-      link: href("openings"),
+      text: `${line.name} as ${color}`,
+      detail: `${scorePercent(line.score)}% from ${plural(line.score.games, "game")} after ${moveText(line.moves)}.`,
+      link: href("openings", { color }),
+    });
+  }
+  const queens = queenMoments(judged).filter((m) => isGivenAway(groupOf(m))).length;
+  if (queens) {
+    out.push({
+      text: `You gave up your queen in ${plural(queens, "game")}`,
+      detail: "For clearly less than it was worth. See whether you left it hanging or moved it into danger.",
+      link: href("queen"),
     });
   }
   return out;
 }
 
-export function Overview({ data, perf, analysis }: { data: PlayerData; perf: Perf; analysis: Analysis }) {
+interface Props {
+  data: PlayerData;
+  facts: FactsById | null;
+  perf: Perf;
+  analysis: Analysis;
+}
+
+export function Overview({ data, facts, perf, analysis }: Props) {
   const errors = playerErrors(data.analyzed);
   const repeat = repeatedErrors(errors)[0];
   const lead = repeat ?? errors[0];
@@ -81,7 +98,7 @@ export function Overview({ data, perf, analysis }: { data: PlayerData; perf: Per
   const current = rating.at(-1)?.rating;
   const change = rating.length > 1 ? rating.at(-1)!.rating - rating[0].rating : 0;
   const score = scoreOf(data.games);
-  const list = findings(data);
+  const list = useMemo(() => findings(data, facts), [data, facts]);
 
   return (
     <>
@@ -148,7 +165,7 @@ export function Overview({ data, perf, analysis }: { data: PlayerData; perf: Per
               </li>
             ))}
           </ul>
-          <AnalyzeMore games={data.games} analysis={analysis} />
+          {lead && <AnalyzeMore games={data.games} analysis={analysis} />}
         </section>
       )}
 

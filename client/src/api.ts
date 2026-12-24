@@ -1,5 +1,6 @@
 import * as db from "./lib/db";
 import { analyzeMovesSan } from "./lib/analysis";
+import { isCurrent, readFacts, scanGames, type GameFacts } from "./lib/facts";
 import { analysisToMoveEvals, fetchGames } from "./lib/lichess";
 import type { GameWithEvals } from "./lib/stats";
 import type { Game, MoveEval, Perf } from "./lib/types";
@@ -67,4 +68,45 @@ export async function analyzeGame(game: Game, onProgress?: (done: number, total:
     evals.map((e) => ({ ...e, game_id: game.id })),
     "local_analyzed",
   );
+}
+
+export type FactsById = Map<string, GameFacts>;
+
+/** Facts for every game, reading the moves of any that are new. Pauses often, so the page stays responsive. */
+export async function loadFacts(games: Game[]): Promise<FactsById> {
+  const stored = new Map((await db.getFacts()).map((f) => [f.game_id, f]));
+  const out: FactsById = new Map();
+  const added: GameFacts[] = [];
+  let pausedAt = performance.now();
+  for (const game of games) {
+    const known = stored.get(game.id);
+    if (isCurrent(known)) {
+      out.set(game.id, known);
+      continue;
+    }
+    const facts = readFacts(game);
+    out.set(game.id, facts);
+    added.push(facts);
+    if (performance.now() - pausedAt > 30) {
+      await new Promise((resolve) => setTimeout(resolve));
+      pausedAt = performance.now();
+    }
+  }
+  if (added.length) await db.putFacts(added);
+  return out;
+}
+
+/** Games whose opening no engine has looked at yet, newest first. */
+export function unscanned(games: Game[], facts: FactsById): Game[] {
+  return games.filter((g) => !isAnalyzed(g) && facts.has(g.id) && !facts.get(g.id)!.scan);
+}
+
+export function scanOpenings(
+  games: Game[],
+  facts: FactsById,
+  onProgress: (done: number) => void | Promise<void>,
+  stopped: () => boolean,
+): Promise<void> {
+  const items = games.map((game) => ({ game, facts: facts.get(game.id)! }));
+  return scanGames(items, (f) => db.putFacts([f]), onProgress, stopped);
 }

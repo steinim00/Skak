@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { readMove, replay, type Arrow } from "./board";
-import type { PlayerError } from "./stats";
+import type { Moment } from "./facts";
 
 /** The position you faced, with the move you played and the move that was better. */
-export function useErrorPosition(error: PlayerError) {
+export function useErrorPosition(error: Moment) {
   return useMemo(() => {
     const positions = replay(error.game.moves);
     const { fen } = positions[Math.min(error.ply, positions.length - 1)];

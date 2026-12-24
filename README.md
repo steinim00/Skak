@@ -29,10 +29,13 @@ Source: GitHub Actions**.
   mistakes, error rates, opening scores and time use.
 - **Analysis**: games Lichess hasn't analyzed can be run through Stockfish in
   the browser, one at a time from a game or ten at a time from Mistakes.
+- **Opening and queen check**: `client/src/lib/facts.ts` reads every game's
+  moves, then has Stockfish evaluate only the first ten moves and the queen's
+  exit, at depth 12. That covers hundreds of games in minutes.
 
 ## Views
 
-Overview, Mistakes, Openings, Time, Games, and a move-by-move review of each
+Overview, Mistakes, Openings, Queen, Time, Games, and a move-by-move review of each
 game (arrow keys step through it). Every view and filter has its own address,
 such as `#/mistakes?piece=knight`, so back and bookmarks work.
 
@@ -54,6 +57,14 @@ Then open http://localhost:5173.
 - **Repeated mistake**: the same flagged move, at the same move number, in the
   same opening variation, in more than one game.
 - **Opening score**: wins plus half of draws, over games played.
+- **Out of the opening**: your evaluation after ten moves each. Worse or better
+  means by at least 0.7 pawns.
+- **Lines that cost you points**: positions after 3 to 8 moves that you reached
+  at least five times and score below your average from. Grouped by position,
+  so move orders don't matter (`client/src/lib/openings.ts`).
+- **Queen given away**: lost for at least three points more than you got back,
+  and costing 10 points of winning chances or more. Before a game is checked,
+  material alone decides (`client/src/lib/queen.ts`).
 - **Low clock**: under a tenth of the starting time left after the move.
 
 ## Limitations

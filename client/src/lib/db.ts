@@ -1,9 +1,10 @@
 /** IndexedDB storage for games and move evaluations — the client-side
  * replacement for the old server's SQLite database. */
+import type { GameFacts } from "./facts";
 import type { Game, MoveEval } from "./types";
 
 const DB_NAME = "skak";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 interface SyncState {
   username: string;
@@ -27,8 +28,16 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains("syncState")) {
         db.createObjectStore("syncState", { keyPath: "username" });
       }
+      if (!db.objectStoreNames.contains("facts")) {
+        db.createObjectStore("facts", { keyPath: "game_id" });
+      }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onblocked = () => reject(new Error("Skak was updated. Close its other tabs and reload this one."));
+    req.onsuccess = () => {
+      // Let a newer version of the app, opened in another tab, upgrade the database.
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
 }
@@ -129,6 +138,21 @@ export async function setSyncState(username: string, newestGameCreatedAt: number
     lastSyncedAt: Date.now(),
     newestGameCreatedAt: Math.max(existing?.newestGameCreatedAt ?? 0, newestGameCreatedAt),
   });
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function getFacts(): Promise<GameFacts[]> {
+  const db = await getDb();
+  return promisify(db.transaction("facts", "readonly").objectStore("facts").getAll());
+}
+
+export async function putFacts(list: GameFacts[]): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction("facts", "readwrite");
+  for (const facts of list) tx.objectStore("facts").put(facts);
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);

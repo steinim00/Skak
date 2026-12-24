@@ -6,6 +6,7 @@ const VIEWS = [
   ["overview", "Overview"],
   ["mistakes", "Mistakes"],
   ["openings", "Openings"],
+  ["queen", "Queen"],
   ["time", "Time"],
   ["games", "Games"],
 ];

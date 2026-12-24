@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { analyzeGame, isAnalyzed, loadPlayer, syncPlayer, type PlayerData } from "./api";
+import {
+  analyzeGame,
+  isAnalyzed,
+  loadFacts,
+  loadPlayer,
+  scanOpenings,
+  syncPlayer,
+  unscanned,
+  type FactsById,
+  type PlayerData,
+} from "./api";
 import { Header } from "./components/Header";
 import { plural } from "./lib/format";
 import { useRoute } from "./lib/route";
@@ -8,6 +18,7 @@ import { GamesView } from "./views/Games";
 import { Mistakes } from "./views/Mistakes";
 import { Openings } from "./views/Openings";
 import { Overview } from "./views/Overview";
+import { Queen } from "./views/Queen";
 import { Review } from "./views/Review";
 import { Time } from "./views/Time";
 import { Welcome } from "./views/Welcome";
@@ -19,12 +30,27 @@ export interface Batch {
   moves: number;
 }
 
+export interface Scan {
+  done: number;
+  total: number;
+  secondsLeft: number | null;
+}
+
 export interface Analysis {
+  /** The engine runs one job at a time: full games or the opening check. */
+  busy: boolean;
+  scan: Scan | null;
+  unscanned: number;
+  startScan: () => void;
+  stopScan: () => void;
   batch: Batch | null;
   remaining: number;
   start: (games: Game[]) => void;
   stop: () => void;
 }
+
+/** Show new results every this many games during the opening check. */
+const SCAN_REFRESH = 20;
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -36,6 +62,8 @@ export default function App() {
   const [syncing, setSyncing] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
   const [batch, setBatch] = useState<Batch | null>(null);
+  const [facts, setFacts] = useState<FactsById | null>(null);
+  const [scan, setScan] = useState<Scan | null>(null);
   const stopped = useRef(false);
 
   const reload = useCallback(async () => {
@@ -55,6 +83,22 @@ export default function App() {
       current = false;
     };
   }, [username, perf]);
+
+  const games = data?.games;
+  useEffect(() => {
+    let current = true;
+    if (!games) {
+      setFacts(null);
+      return;
+    }
+    loadFacts(games).then(
+      (f) => current && setFacts(f),
+      (e) => current && setNotice({ text: errorText(e), bad: true }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [games]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -94,12 +138,46 @@ export default function App() {
     }
   }
 
+  async function startScan() {
+    if (!data || !facts) return;
+    stopped.current = false;
+    setNotice(null);
+    const todo = unscanned(data.games, facts);
+    const startedAt = performance.now();
+    setScan({ done: 0, total: todo.length, secondsLeft: null });
+    try {
+      await scanOpenings(
+        todo,
+        facts,
+        async (done) => {
+          const perGame = (performance.now() - startedAt) / done / 1000;
+          setScan({ done, total: todo.length, secondsLeft: done < 5 ? null : perGame * (todo.length - done) });
+          if (done % SCAN_REFRESH === 0) setFacts(await loadFacts(data.games));
+        },
+        () => stopped.current,
+      );
+    } catch (e) {
+      setNotice({ text: errorText(e), bad: true });
+    } finally {
+      setFacts(await loadFacts(data.games));
+      setScan(null);
+    }
+  }
+
   function changePerf(next: Perf) {
     localStorage.setItem("skak.perf", next);
     setPerf(next);
   }
 
+  const busy = batch !== null || scan !== null;
   const analysis: Analysis = {
+    busy,
+    scan,
+    unscanned: data && facts ? unscanned(data.games, facts).length : 0,
+    startScan,
+    stopScan: () => {
+      stopped.current = true;
+    },
     batch,
     remaining: data ? data.games.filter((g) => !isAnalyzed(g)).length : 0,
     start: startAnalysis,
@@ -126,7 +204,7 @@ export default function App() {
         username={username}
         perf={perf}
         onPerf={changePerf}
-        busy={batch !== null}
+        busy={busy}
         syncing={syncing}
         onSync={sync}
       />
@@ -142,7 +220,9 @@ export default function App() {
         ) : route.view === "mistakes" ? (
           <Mistakes data={data} query={route.query} analysis={analysis} />
         ) : route.view === "openings" ? (
-          <Openings games={data.games} />
+          <Openings data={data} facts={facts} query={route.query} analysis={analysis} />
+        ) : route.view === "queen" ? (
+          <Queen data={data} facts={facts} query={route.query} analysis={analysis} />
         ) : route.view === "time" ? (
           <Time data={data} />
         ) : route.view === "games" ? (
@@ -150,7 +230,7 @@ export default function App() {
         ) : route.view === "game" && route.id ? (
           <Review key={route.id} data={data} id={route.id} startPly={Number(route.query.get("ply")) || 0} analysis={analysis} />
         ) : (
-          <Overview data={data} perf={perf} analysis={analysis} />
+          <Overview data={data} facts={facts} perf={perf} analysis={analysis} />
         )}
       </main>
       <footer className="band">
