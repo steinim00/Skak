@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import {
   api,
   type BlunderStats as BlunderStatsT,
+  type ErrorPatterns as ErrorPatternsT,
   type GameSummary,
+  type GroupedPositionHighlights,
   type OpeningStat,
   type Perf,
-  type PositionHighlight,
   type RatingPoint,
   type TimeUsage,
 } from "./api";
@@ -13,6 +14,7 @@ import { RatingChart } from "./components/RatingChart";
 import { OpeningStats } from "./components/OpeningStats";
 import { TimeUsageChart } from "./components/TimeUsageChart";
 import { BlunderStats } from "./components/BlunderStats";
+import { ErrorPatterns } from "./components/ErrorPatterns";
 import { PositionGallery } from "./components/PositionGallery";
 import { GameList } from "./components/GameList";
 import { GameDetail } from "./components/GameDetail";
@@ -45,7 +47,8 @@ export default function App() {
   const [openings, setOpenings] = useState<OpeningStat[]>([]);
   const [timeUsage, setTimeUsage] = useState<TimeUsage | null>(null);
   const [blunders, setBlunders] = useState<BlunderStatsT | null>(null);
-  const [highlights, setHighlights] = useState<{ blunders: PositionHighlight[]; bestMoves: PositionHighlight[] } | null>(null);
+  const [highlights, setHighlights] = useState<GroupedPositionHighlights | null>(null);
+  const [patterns, setPatterns] = useState<ErrorPatternsT | null>(null);
   const [selectedGame, setSelectedGame] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +68,7 @@ export default function App() {
     api.timeUsage(username, perf).then(setTimeUsage).catch((e) => setError(String(e)));
     api.blunders(username, perf).then(setBlunders).catch((e) => setError(String(e)));
     api.positionHighlights(username, perf).then(setHighlights).catch((e) => setError(String(e)));
+    api.errorPatterns(username, perf).then(setPatterns).catch((e) => setError(String(e)));
   }
 
   useEffect(() => {
@@ -164,12 +168,25 @@ export default function App() {
               <IconAlertTriangle className="card-icon" /> Blunders &amp; mistakes
             </h2>
             {blunders && <BlunderStats data={blunders} />}
+            {patterns && <ErrorPatterns data={patterns} />}
             {highlights && (
               <>
                 <PositionGallery
                   title="Positions where you blundered"
                   subtitle="Your biggest single drops in evaluation — the actual position, not just a phase label."
                   highlights={highlights.blunders}
+                  onSelect={setSelectedGame}
+                />
+                <PositionGallery
+                  title="Common mistakes"
+                  subtitle="Smaller than a blunder, but still a real drop in evaluation."
+                  highlights={highlights.mistakes}
+                  onSelect={setSelectedGame}
+                />
+                <PositionGallery
+                  title="Common inaccuracies"
+                  subtitle="Not losing, but not the best move available either."
+                  highlights={highlights.inaccuracies}
                   onSelect={setSelectedGame}
                 />
                 <PositionGallery

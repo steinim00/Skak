@@ -11,7 +11,17 @@ import * as statsLib from "./lib/stats";
 import type { Game, MoveEval, Perf } from "./lib/types";
 
 export type { Perf, MoveEval } from "./lib/types";
-export type { RatingPoint, OpeningStat, TimeUsage, BlunderGame, BlunderStats, PositionHighlight } from "./lib/stats";
+export type {
+  RatingPoint,
+  OpeningStat,
+  TimeUsage,
+  BlunderGame,
+  BlunderStats,
+  PositionHighlight,
+  GroupedPositionHighlights,
+  ErrorPatterns,
+  ErrorBreakdownRow,
+} from "./lib/stats";
 
 export type GameSummary = Game;
 export interface GameDetail extends Game {
@@ -87,15 +97,24 @@ export const api = {
   blunders: async (username: string, perf: Perf) =>
     statsLib.blunderStats(await db.getGamesForUserPerf(username, perf)),
 
-  /** Actual board positions behind your biggest blunders and your best
-   * swings, instead of a vague phase-of-the-game label. */
+  /** Actual board positions behind your blunders, mistakes, inaccuracies,
+   * and best swings, instead of a vague phase-of-the-game label. */
   positionHighlights: async (username: string, perf: Perf, limit = 6) => {
-    const games = (await db.getGamesForUserPerf(username, perf)).filter(
-      (g) => g.lichess_analyzed || g.local_analyzed,
-    );
-    const gamesWithEvals = await Promise.all(
-      games.map(async (game) => ({ game, evals: await db.getMoveEvals(game.id) })),
-    );
-    return statsLib.topPositionHighlights(gamesWithEvals, limit);
+    const gamesWithEvals = await getAnalyzedGamesWithEvals(username, perf);
+    return statsLib.groupedPositionHighlights(gamesWithEvals, limit);
+  },
+
+  /** Which pieces and which phase of the game your errors cluster in —
+   * "common inaccurate moves", not just a list of your worst moments. */
+  errorPatterns: async (username: string, perf: Perf) => {
+    const gamesWithEvals = await getAnalyzedGamesWithEvals(username, perf);
+    return statsLib.errorPatterns(gamesWithEvals);
   },
 };
+
+async function getAnalyzedGamesWithEvals(username: string, perf: Perf) {
+  const games = (await db.getGamesForUserPerf(username, perf)).filter(
+    (g) => g.lichess_analyzed || g.local_analyzed,
+  );
+  return Promise.all(games.map(async (game) => ({ game, evals: await db.getMoveEvals(game.id) })));
+}

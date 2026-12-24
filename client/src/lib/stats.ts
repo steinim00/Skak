@@ -1,6 +1,7 @@
 /** Aggregation helpers for the dashboard — ported from the old server's
  * stats.py, operating on Game records already loaded from IndexedDB. */
 import type { Game, MoveEval } from "./types";
+import { PIECE_LABEL, pieceFromSan, type PieceKind } from "./moves";
 
 const MOVE_BUCKET_CAP = 40;
 
@@ -198,6 +199,7 @@ export interface PositionHighlight {
   ply: number;
   san: string;
   swingCp: number;
+  classification: string | null;
   opponent: string;
   createdAt: number;
   opening: string | null;
@@ -220,6 +222,7 @@ export function positionHighlightsForGame(game: Game, evals: MoveEval[]): Positi
       ply: e.ply,
       san: e.move_san,
       swingCp: Math.round(swing),
+      classification: e.classification,
       opponent: game.opponent,
       createdAt: game.created_at,
       opening: game.opening_name,
@@ -230,20 +233,105 @@ export function positionHighlightsForGame(game: Game, evals: MoveEval[]): Positi
   return highlights;
 }
 
-const BLUNDER_SWING_THRESHOLD = -150;
+export interface GroupedPositionHighlights {
+  blunders: PositionHighlight[];
+  mistakes: PositionHighlight[];
+  inaccuracies: PositionHighlight[];
+  bestMoves: PositionHighlight[];
+}
 
-export function topPositionHighlights(
+/** Groups error examples by their actual recorded classification (same
+ * thresholds used everywhere else in the app) rather than re-deriving a
+ * severity from the eval swing — "blunder" here means the same thing it
+ * means in the per-game error counts. */
+export function groupedPositionHighlights(
   gamesWithEvals: { game: Game; evals: MoveEval[] }[],
   limit = 6,
-): { blunders: PositionHighlight[]; bestMoves: PositionHighlight[] } {
+): GroupedPositionHighlights {
   const all = gamesWithEvals.flatMap(({ game, evals }) => positionHighlightsForGame(game, evals));
-  const blunders = all
-    .filter((h) => h.swingCp <= BLUNDER_SWING_THRESHOLD)
-    .sort((a, b) => a.swingCp - b.swingCp)
-    .slice(0, limit);
+  const byClassification = (cls: string) =>
+    all
+      .filter((h) => h.classification === cls)
+      .sort((a, b) => a.swingCp - b.swingCp)
+      .slice(0, limit);
   const bestMoves = all
     .filter((h) => h.swingCp > 0)
     .sort((a, b) => b.swingCp - a.swingCp)
     .slice(0, limit);
-  return { blunders, bestMoves };
+  return {
+    blunders: byClassification("blunder"),
+    mistakes: byClassification("mistake"),
+    inaccuracies: byClassification("inaccuracy"),
+    bestMoves,
+  };
+}
+
+export interface ErrorBreakdownRow {
+  key: string;
+  label: string;
+  blunders: number;
+  mistakes: number;
+  inaccuracies: number;
+  total: number;
+}
+
+const ERROR_CLASSES = ["blunder", "mistake", "inaccuracy"] as const;
+
+function tallyBy(
+  highlights: PositionHighlight[],
+  keyOf: (h: PositionHighlight) => string,
+  labelOf: (key: string) => string,
+): ErrorBreakdownRow[] {
+  const rows = new Map<string, ErrorBreakdownRow>();
+  for (const h of highlights) {
+    if (!h.classification || !(ERROR_CLASSES as readonly string[]).includes(h.classification)) continue;
+    const key = keyOf(h);
+    let row = rows.get(key);
+    if (!row) {
+      row = { key, label: labelOf(key), blunders: 0, mistakes: 0, inaccuracies: 0, total: 0 };
+      rows.set(key, row);
+    }
+    if (h.classification === "blunder") row.blunders++;
+    else if (h.classification === "mistake") row.mistakes++;
+    else if (h.classification === "inaccuracy") row.inaccuracies++;
+    row.total++;
+  }
+  return Array.from(rows.values()).sort((a, b) => b.total - a.total);
+}
+
+const PHASE_BOUNDARIES: { key: string; label: string; maxMoveNumber: number }[] = [
+  { key: "opening", label: "Opening (1\u201310)", maxMoveNumber: 10 },
+  { key: "middlegame", label: "Middlegame (11\u201325)", maxMoveNumber: 25 },
+  { key: "endgame", label: "Endgame (26+)", maxMoveNumber: Infinity },
+];
+
+function phaseForPly(ply: number): string {
+  const moveNumber = Math.floor(ply / 2) + 1;
+  return PHASE_BOUNDARIES.find((p) => moveNumber <= p.maxMoveNumber)!.key;
+}
+
+export interface ErrorPatterns {
+  byPiece: ErrorBreakdownRow[];
+  byPhase: ErrorBreakdownRow[];
+}
+
+/** Patterns behind your errors — which pieces and which phase of the game
+ * they cluster in — rather than just a total count or a list of your worst
+ * individual moments. */
+export function errorPatterns(gamesWithEvals: { game: Game; evals: MoveEval[] }[]): ErrorPatterns {
+  const all = gamesWithEvals.flatMap(({ game, evals }) => positionHighlightsForGame(game, evals));
+  const byPiece = tallyBy(
+    all,
+    (h) => pieceFromSan(h.san),
+    (key) => PIECE_LABEL[key as PieceKind] ?? key,
+  );
+  const phaseLabel = new Map(PHASE_BOUNDARIES.map((p) => [p.key, p.label]));
+  const byPhase = tallyBy(
+    all,
+    (h) => phaseForPly(h.ply),
+    (key) => phaseLabel.get(key) ?? key,
+  );
+  // Keep phases in chronological order rather than sorted by count.
+  byPhase.sort((a, b) => PHASE_BOUNDARIES.findIndex((p) => p.key === a.key) - PHASE_BOUNDARIES.findIndex((p) => p.key === b.key));
+  return { byPiece, byPhase };
 }
