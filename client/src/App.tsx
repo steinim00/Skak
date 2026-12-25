@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  analyzeGame,
+  analyzeGames,
   isAnalyzed,
   loadFacts,
   loadPlayer,
@@ -14,6 +14,7 @@ import { Header } from "./components/Header";
 import { plural } from "./lib/format";
 import { useRoute } from "./lib/route";
 import type { Game, Perf } from "./lib/types";
+import { useWakeLock } from "./lib/wakeLock";
 import { GamesView } from "./views/Games";
 import { Mistakes } from "./views/Mistakes";
 import { Openings } from "./views/Openings";
@@ -26,8 +27,9 @@ import { Welcome } from "./views/Welcome";
 export interface Batch {
   done: number;
   total: number;
-  move: number;
-  moves: number;
+  /** From 0 to 1, counted in moves. */
+  progress: number;
+  secondsLeft: number | null;
 }
 
 export interface Scan {
@@ -49,8 +51,8 @@ export interface Analysis {
   stop: () => void;
 }
 
-/** Show new results every this many games during the opening check. */
-const SCAN_REFRESH = 20;
+/** Show new results every this many games while the engine works through them. */
+const REFRESH_EVERY = 20;
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -124,16 +126,31 @@ export default function App() {
   async function startAnalysis(games: Game[]) {
     stopped.current = false;
     setNotice(null);
+    const startedAt = performance.now();
+    setBatch({ done: 0, total: games.length, progress: 0, secondsLeft: null });
     try {
-      for (const [i, game] of games.entries()) {
-        if (stopped.current) break;
-        setBatch({ done: i, total: games.length, move: 0, moves: 0 });
-        await analyzeGame(game, (move, moves) => setBatch({ done: i, total: games.length, move, moves }));
-        await reload();
-      }
+      const unreadable = await analyzeGames(
+        games,
+        ({ games: done, moves, totalMoves }) => {
+          const seconds = (performance.now() - startedAt) / 1000;
+          setBatch({
+            done,
+            total: games.length,
+            progress: moves / totalMoves,
+            // The first few seconds are too uneven to judge the rest by.
+            secondsLeft: seconds < 10 ? null : (seconds / moves) * (totalMoves - moves),
+          });
+        },
+        async (done) => {
+          if (done % REFRESH_EVERY === 0) await reload();
+        },
+        () => stopped.current,
+      );
+      if (unreadable) setNotice({ text: `${plural(unreadable, "game")} couldn't be read, so analysis skipped them.`, bad: true });
     } catch (e) {
       setNotice({ text: errorText(e), bad: true });
     } finally {
+      await reload();
       setBatch(null);
     }
   }
@@ -152,7 +169,7 @@ export default function App() {
         async (done) => {
           const perGame = (performance.now() - startedAt) / done / 1000;
           setScan({ done, total: todo.length, secondsLeft: done < 5 ? null : perGame * (todo.length - done) });
-          if (done % SCAN_REFRESH === 0) setFacts(await loadFacts(data.games));
+          if (done % REFRESH_EVERY === 0) setFacts(await loadFacts(data.games));
         },
         () => stopped.current,
       );
@@ -170,6 +187,7 @@ export default function App() {
   }
 
   const busy = batch !== null || scan !== null;
+  useWakeLock(busy);
   const analysis: Analysis = {
     busy,
     scan,

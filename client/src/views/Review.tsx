@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Analysis } from "../App";
 import { isAnalyzed, type PlayerData } from "../api";
+import { AnalysisProgress } from "../components/AnalyzeMore";
 import { Board } from "../components/Board";
 import { Result } from "../components/Bits";
 import { EvalGraph } from "../components/EvalGraph";
@@ -132,17 +133,11 @@ export function Review({ data, id, startPly, analysis }: Props) {
           {evals.length > 0 ? (
             <EvalGraph evals={evals} ply={ply} onSelect={(p) => setPly(Math.min(p, last))} />
           ) : analysis.batch ? (
-            <div className="analyze">
-              <p>
-                Stockfish is working
-                {analysis.batch.moves > 0 && `, move ${Math.ceil(analysis.batch.move / 2)} of ${Math.ceil(analysis.batch.moves / 2)}`}.
-              </p>
-              <progress value={analysis.batch.moves ? analysis.batch.move / analysis.batch.moves : 0} max={1} aria-label="Analysis progress" />
-            </div>
+            <AnalysisProgress batch={analysis.batch} stop={analysis.stop} />
           ) : (
             !isAnalyzed(game) &&
             sans.length > 0 && (
-              <button type="button" className="primary" onClick={() => analysis.start([game])}>
+              <button type="button" className="primary" disabled={analysis.busy} onClick={() => analysis.start([game])}>
                 Analyze this game
               </button>
             )

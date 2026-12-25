@@ -2,7 +2,7 @@
  * old server's analysis.py. Runs a full game through the WASM engine and
  * classifies each of the user's moves by centipawn loss. */
 import { Chess } from "chess.js";
-import { StockfishEngine } from "./engine";
+import type { StockfishEngine } from "./engine";
 import type { MoveEval } from "./types";
 
 const MATE_SCORE = 100000;
@@ -37,13 +37,15 @@ function uciToSan(fen: string, uci: string | null): string | null {
   }
 }
 
+/** Returns null if stopped before the end. */
 export async function analyzeMovesSan(
+  engine: StockfishEngine,
   movesSan: string[],
   clocksCentis: number[] | null,
   depth: number,
-  onProgress?: (done: number, total: number) => void,
-): Promise<Omit<MoveEval, "game_id">[]> {
-  const engine = new StockfishEngine();
+  onMove: () => void,
+  stopped: () => boolean,
+): Promise<Omit<MoveEval, "game_id">[] | null> {
   const chess = new Chess();
 
   // whiteCp[i] = White-perspective eval of the position *before* move i is
@@ -59,32 +61,29 @@ export async function analyzeMovesSan(
     whiteCp.push(sideToMove === "w" ? relative : -relative);
   }
 
-  try {
-    for (let i = 0; i < movesSan.length; i++) {
-      const fen = chess.fen();
-      const ev = await engine.analyzePosition(fen, depth);
-      pushWhiteCp(fen, toRelativeCp(ev));
-      bestMovesSan.push(uciToSan(fen, ev.bestMoveUci));
-      chess.move(movesSan[i]);
-      onProgress?.(i + 1, movesSan.length);
-    }
-    // A checkmate/stalemate position has no legal moves, so the engine
-    // returns no "info" line to score it — special-case it like
-    // python-chess's analyse() does, instead of silently treating it as 0.
-    if (chess.isCheckmate()) {
-      const fen = chess.fen();
-      const sideToMove = fen.split(" ")[1];
-      // The side to move is checkmated, so it's maximally bad for them.
-      whiteCp.push(sideToMove === "w" ? -MATE_SCORE : MATE_SCORE);
-    } else if (chess.isGameOver()) {
-      whiteCp.push(0);
-    } else {
-      const fen = chess.fen();
-      const finalEv = await engine.analyzePosition(fen, depth);
-      pushWhiteCp(fen, toRelativeCp(finalEv));
-    }
-  } finally {
-    engine.terminate();
+  for (let i = 0; i < movesSan.length; i++) {
+    if (stopped()) return null;
+    const fen = chess.fen();
+    const ev = await engine.analyzePosition(fen, depth);
+    pushWhiteCp(fen, toRelativeCp(ev));
+    bestMovesSan.push(uciToSan(fen, ev.bestMoveUci));
+    chess.move(movesSan[i]);
+    onMove();
+  }
+  // A checkmate/stalemate position has no legal moves, so the engine
+  // returns no "info" line to score it — special-case it like
+  // python-chess's analyse() does, instead of silently treating it as 0.
+  if (chess.isCheckmate()) {
+    const fen = chess.fen();
+    const sideToMove = fen.split(" ")[1];
+    // The side to move is checkmated, so it's maximally bad for them.
+    whiteCp.push(sideToMove === "w" ? -MATE_SCORE : MATE_SCORE);
+  } else if (chess.isGameOver()) {
+    whiteCp.push(0);
+  } else {
+    const fen = chess.fen();
+    const finalEv = await engine.analyzePosition(fen, depth);
+    pushWhiteCp(fen, toRelativeCp(finalEv));
   }
 
   const evals: Omit<MoveEval, "game_id">[] = [];

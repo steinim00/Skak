@@ -145,6 +145,8 @@ progress { width: 100%; height: 8px; accent-color: var(--data); }
 .findings b { font-size: 19px; }
 .findings a:hover b { text-decoration: underline; }
 .findings span { color: var(--quiet); }
+.analyze .actions { margin-top: 0; }
+.band > h2 + .analyze { margin-top: 8px; }
 .analyze { display: grid; justify-items: start; gap: 12px; margin-top: 24px; }
 
 /* Severity and results */

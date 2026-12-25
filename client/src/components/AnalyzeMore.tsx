@@ -1,37 +1,46 @@
-import type { Analysis } from "../App";
+import type { Analysis, Batch } from "../App";
 import { isAnalyzed } from "../api";
-import { plural } from "../lib/format";
+import { plural, timeLeft } from "../lib/format";
 import type { Game } from "../lib/types";
 
-const BATCH_SIZE = 10;
+const FEW = 10;
 
-export function AnalyzeMore({ games, analysis }: { games: Game[]; analysis: Analysis }) {
-  const { batch, remaining, start, stop, busy } = analysis;
-  if (batch) {
-    const progress = (batch.done + (batch.moves ? batch.move / batch.moves : 0)) / batch.total;
-    return (
-      <div className="analyze">
-        <p>
-          Stockfish is on game {batch.done + 1} of {batch.total}
-          {batch.moves > 0 && `, move ${Math.ceil(batch.move / 2)} of ${Math.ceil(batch.moves / 2)}`}. Keep this tab open.
-        </p>
-        <progress value={progress} max={1} aria-label="Analysis progress" />
-        <button type="button" onClick={stop}>
-          Stop after this game
-        </button>
-      </div>
-    );
-  }
-  if (remaining === 0) return null;
-  const next = games.filter((g) => !isAnalyzed(g)).slice(0, BATCH_SIZE);
+export function AnalysisProgress({ batch, stop }: { batch: Batch; stop: () => void }) {
   return (
     <div className="analyze">
       <p>
-        {plural(games.length - remaining, "game")} of {games.length} analyzed. More games give steadier patterns.
+        {batch.total === 1 ? "Stockfish is on this game" : `${batch.done} of ${batch.total} games analyzed`}
+        {batch.secondsLeft != null && `, ${timeLeft(batch.secondsLeft)}`}. Look around meanwhile, but keep this tab open.
       </p>
-      <button type="button" disabled={busy} onClick={() => start(next)}>
-        Analyze {next.length === 1 ? "1 more game" : `${next.length} more games`}
+      <progress value={batch.progress} max={1} aria-label="Analysis progress" />
+      <button type="button" onClick={stop}>
+        Stop
       </button>
+    </div>
+  );
+}
+
+export function AnalyzeMore({ games, analysis }: { games: Game[]; analysis: Analysis }) {
+  const { batch, remaining, start, stop, busy } = analysis;
+  if (batch) return <AnalysisProgress batch={batch} stop={stop} />;
+  if (remaining === 0) return null;
+  const todo = games.filter((g) => !isAnalyzed(g));
+  return (
+    <div className="analyze">
+      <p>
+        {games.length - remaining} of {plural(games.length, "game")} analyzed. Doing the rest can take a while, but each
+        finished game is saved, so you can stop and carry on later.
+      </p>
+      <div className="actions">
+        <button type="button" className="primary" disabled={busy} onClick={() => start(todo)}>
+          {remaining === 1 ? "Analyze the last game" : `Analyze all ${remaining}`}
+        </button>
+        {remaining > FEW && (
+          <button type="button" disabled={busy} onClick={() => start(todo.slice(0, FEW))}>
+            Only the latest {FEW}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

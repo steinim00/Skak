@@ -28,7 +28,8 @@ Source: GitHub Actions**.
 - **Numbers**: `client/src/lib/stats.ts` turns those into errors, repeated
   mistakes, error rates, opening scores and time use.
 - **Analysis**: games Lichess hasn't analyzed can be run through Stockfish in
-  the browser, one at a time from a game or ten at a time from Mistakes.
+  the browser: one game, the latest ten, or all of them. Up to four engines run
+  side by side, and each finished game is saved, so it can be stopped and resumed.
 - **Opening and queen check**: `client/src/lib/facts.ts` reads every game's
   moves, then has Stockfish evaluate only the first ten moves and the queen's
   exit, at depth 12. That covers hundreds of games in minutes.

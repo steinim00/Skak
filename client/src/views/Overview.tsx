@@ -137,6 +137,13 @@ export function Overview({ data, facts, perf, analysis }: Props) {
         {lead && <ErrorBoard error={lead} />}
       </section>
 
+      {lead && analysis.remaining > 0 && (
+        <section className="band">
+          <h2>Analyze the rest of your games</h2>
+          <AnalyzeMore games={data.games} analysis={analysis} />
+        </section>
+      )}
+
       <section className="band split wide-right">
         <div className="readout">
           <h2>{perf === "blitz" ? "Blitz" : "Bullet"} rating</h2>
@@ -165,7 +172,6 @@ export function Overview({ data, facts, perf, analysis }: Props) {
               </li>
             ))}
           </ul>
-          {lead && <AnalyzeMore games={data.games} analysis={analysis} />}
         </section>
       )}
 

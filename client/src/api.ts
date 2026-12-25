@@ -1,5 +1,7 @@
 import * as db from "./lib/db";
 import { analyzeMovesSan } from "./lib/analysis";
+import { replay } from "./lib/board";
+import { StockfishEngine } from "./lib/engine";
 import { isCurrent, readFacts, scanGames, type GameFacts } from "./lib/facts";
 import { analysisToMoveEvals, fetchGames } from "./lib/lichess";
 import type { GameWithEvals } from "./lib/stats";
@@ -61,13 +63,66 @@ export async function syncPlayer(
   return fetched;
 }
 
-export async function analyzeGame(game: Game, onProgress?: (done: number, total: number) => void): Promise<void> {
-  const evals = await analyzeMovesSan(game.moves.split(" "), game.clocks, STOCKFISH_DEPTH, onProgress);
-  await db.saveMoveEvals(
-    game.id,
-    evals.map((e) => ({ ...e, game_id: game.id })),
-    "local_analyzed",
-  );
+/** Half the cores, so the computer stays usable. Each engine needs its own memory, hence the cap. */
+const ENGINES = Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+
+export interface AnalysisProgress {
+  games: number;
+  moves: number;
+  totalMoves: number;
+}
+
+/** Full analysis, several games side by side. Each game is saved as soon as it's
+ * done, so stopping or closing the tab loses only the ones in progress.
+ * Returns how many games couldn't be read. */
+export async function analyzeGames(
+  games: Game[],
+  onProgress: (p: AnalysisProgress) => void,
+  onSaved: (done: number) => Promise<void>,
+  stopped: () => boolean,
+): Promise<number> {
+  const queue = games.map((game) => ({ game, moves: game.moves.split(" ").filter(Boolean) }));
+  const progress: AnalysisProgress = { games: 0, moves: 0, totalMoves: queue.reduce((n, q) => n + q.moves.length, 0) };
+  let unreadable = 0;
+  let failed = false;
+  const work = async () => {
+    const engine = new StockfishEngine();
+    try {
+      for (let next = queue.shift(); next && !stopped() && !failed; next = queue.shift()) {
+        const { game, moves } = next;
+        if (!isReadable(moves)) {
+          unreadable++;
+          progress.moves += moves.length;
+          continue;
+        }
+        const onMove = () => {
+          progress.moves++;
+          onProgress({ ...progress });
+        };
+        const evals = await analyzeMovesSan(engine, moves, game.clocks, STOCKFISH_DEPTH, onMove, () => stopped() || failed);
+        if (!evals) return;
+        await db.saveMoveEvals(
+          game.id,
+          evals.map((e) => ({ ...e, game_id: game.id })),
+          "local_analyzed",
+        );
+        progress.games++;
+        onProgress({ ...progress });
+        await onSaved(progress.games);
+      }
+    } catch (e) {
+      failed = true;
+      throw e;
+    } finally {
+      engine.terminate();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(ENGINES, queue.length) }, work));
+  return unreadable;
+}
+
+function isReadable(moves: string[]): boolean {
+  return moves.length > 0 && replay(moves.join(" ")).length === moves.length + 1;
 }
 
 export type FactsById = Map<string, GameFacts>;

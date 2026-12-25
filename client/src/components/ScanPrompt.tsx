@@ -1,13 +1,12 @@
 import type { Analysis } from "../App";
-import { plural } from "../lib/format";
-
-function timeLeft(seconds: number): string {
-  return seconds < 60 ? "less than a minute left" : `about ${plural(Math.round(seconds / 60), "minute")} left`;
-}
+import { plural, timeLeft } from "../lib/format";
+import { AnalysisProgress } from "./AnalyzeMore";
 
 /** Offers the quick engine check: ten opening moves and the queen's exit in every game. */
 export function ScanPrompt({ analysis }: { analysis: Analysis }) {
-  const { scan, unscanned, startScan, stopScan, busy } = analysis;
+  const { scan, unscanned, startScan, stopScan, busy, batch, stop } = analysis;
+  // Full analysis answers the same questions, so its progress stands in for the check.
+  if (batch) return <AnalysisProgress batch={batch} stop={stop} />;
   if (scan) {
     return (
       <div className="analyze">

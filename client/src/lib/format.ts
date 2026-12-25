@@ -30,6 +30,10 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }
 
+export function timeLeft(seconds: number): string {
+  return seconds < 60 ? "less than a minute left" : `about ${plural(Math.round(seconds / 60), "minute")} left`;
+}
+
 /** ["d4", "d5", "Bf4"] as "1. d4 d5 2. Bf4". */
 export function moveText(moves: string[]): string {
   return moves.map((san, ply) => (ply % 2 === 0 ? `${ply / 2 + 1}. ${san}` : san)).join(" ");

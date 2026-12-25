@@ -12,9 +12,15 @@ export interface PositionEval {
 export class StockfishEngine {
   private worker: Worker;
   private ready: Promise<void>;
+  private failed: Promise<never>;
 
   constructor() {
     this.worker = new Worker(`${import.meta.env.BASE_URL}engine/stockfish.js`);
+    this.failed = new Promise((_, reject) => {
+      this.worker.addEventListener("error", () => reject(new Error("Stockfish stopped working. Reload the page to carry on.")));
+    });
+    // Reported by whichever analysis is waiting; without one there is nothing to report.
+    this.failed.catch(() => {});
     this.ready = new Promise((resolve) => {
       const onMessage = (e: MessageEvent<string>) => {
         if (e.data === "uciok") {
@@ -30,8 +36,8 @@ export class StockfishEngine {
   }
 
   async analyzePosition(fen: string, depth: number): Promise<PositionEval> {
-    await this.ready;
-    return new Promise((resolve) => {
+    await Promise.race([this.ready, this.failed]);
+    const result = new Promise<PositionEval>((resolve) => {
       const last: PositionEval = { cp: null, mate: null, bestMoveUci: null };
       const onMessage = (e: MessageEvent<string>) => {
         const line = e.data;
@@ -58,6 +64,7 @@ export class StockfishEngine {
       this.worker.postMessage(`position fen ${fen}`);
       this.worker.postMessage(`go depth ${depth}`);
     });
+    return Promise.race([result, this.failed]);
   }
 
   terminate() {
